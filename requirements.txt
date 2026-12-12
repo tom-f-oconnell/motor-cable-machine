@@ -1,0 +1,7 @@
+# Python tools used by the build (installed into .venv by ./setup.sh).
+# KiCad itself is not on PyPI: setup.sh unpacks Ubuntu's KiCad 7 packages into .tools/.
+easyeda2kicad==1.0.1     # fetches JLCPCB library symbols/footprints by C-number
+numpy==2.5.5             # router occupancy maps
+pillow==13.0.0           # router rasterisation, preview pictures
+cairosvg==2.9.1          # SVG previews to PNG
+pytest==9.2.0            # test suite

@@ -1,0 +1,4 @@
+(sym_lib_table
+  (lib (name "easyeda")(type "KiCad")(uri "${KIPRJMOD}/../../lib/easyeda.kicad_sym")(options "")(descr ""))
+  (lib (name "generic")(type "KiCad")(uri "${KIPRJMOD}/../../lib/generic.kicad_sym")(options "")(descr ""))
+)

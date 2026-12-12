@@ -1,0 +1,14 @@
+.venv/
+venv/
+.tools/
+__pycache__/
+*.pyc
+.pytest_cache/
+hw/cmdrive/router/libroute.so
+hw/out/kicad/*_unrouted*
+hw/out/kicad/*_filled*
+hw/out/kicad/*.kicad_prl
+hw/out/kicad/*-backups/
+hw/out/kicad/fp-info-cache
+hw/out/kicad/cmdrive_geometry.json
+hw/out/kicad/cmdrive.net

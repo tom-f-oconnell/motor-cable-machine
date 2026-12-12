@@ -1,0 +1,5 @@
+(fp_lib_table
+  (lib (name "easyeda")(type "KiCad")(uri "${KIPRJMOD}/../../lib/easyeda.pretty")(options "")(descr ""))
+  (lib (name "generic")(type "KiCad")(uri "${KIPRJMOD}/../../lib/generic.pretty")(options "")(descr ""))
+  (lib (name "local")(type "KiCad")(uri "${KIPRJMOD}/../../lib/local.pretty")(options "")(descr ""))
+)
