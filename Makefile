@@ -4,6 +4,11 @@
 # make board        place, route (several minutes) and check the PCB
 # make fab          gerbers, BOM and placement file for JLCPCB, and pictures of the board
 # make check-stock  compare the BOM with JLCPCB's live library (needs network)
+# make clamp        regeneration clamp for a ready-made VESC: schematics, BOMs, perfboard wiring list
+# make check-stock-clamp   stock and prices for both clamp variants (JLCPCB and LCSC, needs network)
+# make mech         drum, motor mounts and electronics enclosure: CAD files, drawings, print plates, pictures, report -> mech/out/
+#                   (installs the CAD tools the first time; rebuilds only if mech/ changed)
+# make mech ARGS="--set cord.travel=1750 --no-previews"
 # make test         run the test suite (fast tests only: make test-fast)
 
 SHELL  := /bin/bash
@@ -13,7 +18,10 @@ KIENV  := source hw/tools/kienv.sh
 KPY    = env PYTHONPATH=$$KICAD_PYTHONPATH:hw /usr/bin/python3
 PASSES ?= 2
 
-.PHONY: all setup sizing schematic board fab check-stock test test-fast clean
+UNITS  ?= 5
+ARGS   ?=
+
+.PHONY: all setup sizing schematic board fab check-stock clamp check-stock-clamp mech mech-setup test test-fast clean
 
 all: sizing schematic board fab
 
@@ -41,6 +49,28 @@ fab: setup
 
 check-stock: setup
 	cd hw && ../$(PY) -m cmdrive.jlc 5
+
+clamp: setup
+	$(KIENV) && cd hw && ../$(PY) -m cmdrive.clamp out/clamp \
+	  && for v in smd tht; do \
+	       $$KICAD_CLI sch export pdf --output out/clamp/regenclamp_$${v}_schematic.pdf \
+	         out/clamp/kicad/regenclamp_$$v.kicad_sch >/dev/null || exit 1; done
+
+check-stock-clamp: setup
+	cd hw && ../$(PY) -m cmdrive.jlc $(UNITS) clamp-smd; ../$(PY) -m cmdrive.jlc $(UNITS) clamp-tht
+
+# The mechanical parts need only Python: no KiCad.  cad_build runs cablemech.build only if the
+# contents of these inputs, or ARGS, changed since the last build that succeeded.
+mech-setup: .venv/.mech-ready
+
+.venv/.mech-ready: mech/requirements.txt
+	test -x $(PY) || python3 -m venv .venv
+	$(PY) -m pip install -q --upgrade pip
+	$(PY) -m pip install -q -r mech/requirements.txt
+	touch $@
+
+mech: .venv/.mech-ready
+	@cd mech && ../$(PY) -m cad_build cablemech.build --inputs params.toml requirements.txt cablemech -- $(ARGS)
 
 test: setup
 	$(PY) -m pytest

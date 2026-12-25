@@ -1,0 +1,36 @@
+(kicad_sch
+  (version 20230121)
+  (generator cmdrive)
+  (uuid "c7341613-88ab-541e-87ad-e4ee199c0e9b")
+  (paper "A4")
+  (title_block
+    (title "regenclamp_smd - regeneration clamp")
+    (date "2026-12-25")
+    (rev "A")
+    (comment 1 "Generated from hw/cmdrive/clamp.py - edit that file, not this one")
+  )
+  (lib_symbols)
+  (sheet
+    (at 30 40)
+    (size 50 25)
+    (fields_autoplaced)
+    (stroke (width 0.1524) (type solid))
+    (fill (color 0 0 0 0))
+    (uuid "e8927b79-56c7-5808-a671-d70ef11f8eaa")
+    (property "Sheetname" "clamp"
+      (at 30 39.3 0)
+      (effects (font (size 1.27 1.27)) (justify left bottom))
+    )
+    (property "Sheetfile" "regenclamp_smd_clamp.kicad_sch"
+      (at 30 65.6 0)
+      (effects (font (size 1.27 1.27)) (justify left top))
+    )
+    (instances (project "regenclamp_smd" (path "/c7341613-88ab-541e-87ad-e4ee199c0e9b" (page "2"))))
+  )
+  (text "Regeneration clamp, JLCPCB assembly"
+    (at 32 52 0)
+    (effects (font (size 1.5 1.5)) (justify left))
+    (uuid "1fa3269f-0c54-54d2-bee8-d5954e8bf772")
+  )
+  (sheet_instances (path "/" (page "1")))
+)

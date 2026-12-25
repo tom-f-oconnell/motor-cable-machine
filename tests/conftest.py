@@ -1,4 +1,5 @@
-"""Shared paths and fixtures.  hw/ holds the board generator package, model/ the sizing model."""
+"""Shared paths and fixtures.  hw/ holds the board generator package, model/ the sizing model,
+mech/ the drum and motor mounts."""
 import os
 import sys
 
@@ -7,6 +8,7 @@ import pytest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "hw"))
 sys.path.insert(0, os.path.join(ROOT, "model"))
+sys.path.insert(0, os.path.join(ROOT, "mech"))
 
 
 @pytest.fixture(scope="session")

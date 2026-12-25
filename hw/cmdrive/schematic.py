@@ -146,7 +146,11 @@ class Cell:
             ex, ey = dx + sx * reach, dy + sy * reach
             x0, y0, x1, y1 = min(x0, ex, dx), min(y0, ey, dy), max(x1, ex, dx), max(y1, ey, dy)
         text = max(len(part.ref), len(str(part.value))) * CHAR_W
-        x1 = max(x1, self.body[0] + text)
+        # a pin that leaves upwards has its label where the reference and value would go:
+        # write those to the right of the body's top edge instead
+        up = any(sy == -1 and part.conn.get(num, NC) != NC for num, (_, _, _, sy) in self.pinpos.items())
+        self.text_x = self.body[2] + 1.5 if up else self.body[0]
+        x1 = max(x1, self.text_x + text)
         y0 = min(y0, self.body[1] - 6.0)        # room for reference and value above the body
         self.box = (x0 - 2.0, y0 - 1.5, x1 + 2.0, y1 + 2.5)
 
@@ -216,8 +220,10 @@ def sheet_nodes(circuit, sheet_key, root_uuid, sheet_uuid, paper, project):
                 ["dnp", "yes" if p.dnp else "no"], ["uuid", Q(uid(circuit.name, "sym", p.ref, cell.unit))],
                 # KiCad draws field text in the symbol's frame, so a rotated symbol needs the same angle
                 # on its fields for them to read horizontally
-                _prop("Reference", p.ref, snap(ox + bx0), snap(oy + by0 - 4.445), cell.angle, justify=["left"]),
-                _prop("Value", p.value, snap(ox + bx0), snap(oy + by0 - 2.2225), cell.angle, justify=["left"]),
+                _prop("Reference", p.ref, snap(ox + cell.text_x), snap(oy + by0 - 4.445), cell.angle,
+                      justify=["left"]),
+                _prop("Value", p.value, snap(ox + cell.text_x), snap(oy + by0 - 2.2225), cell.angle,
+                      justify=["left"]),
                 _prop("Footprint", p.type.footprint, ox, oy, hide=True),
                 _prop("Datasheet", "", ox, oy, hide=True),
                 _prop("LCSC", p.type.lcsc or "", ox, oy, hide=True),
@@ -259,14 +265,14 @@ def _title_block(title, rev, comment):
             ["comment", 1, Q(comment)]]
 
 
-def write(circuit, outdir, rev="A"):
+def write(circuit, outdir, rev="A", title=None, source="hw/cmdrive/circuit.py"):
     """Write <name>.kicad_sch plus one file per sheet into ``outdir``; returns the root path."""
     os.makedirs(outdir, exist_ok=True)
     project = circuit.name
     root_uuid = uid(circuit.name, "root")
     root = ["kicad_sch", ["version", 20230121], ["generator", "cmdrive"], ["uuid", Q(root_uuid)], ["paper", Q("A4")],
-            _title_block("%s - motor drive for a cable machine" % circuit.name, rev,
-                         "Generated from hw/cmdrive/circuit.py - edit that file, not this one"),
+            _title_block(title or "%s - motor drive for a cable machine" % circuit.name, rev,
+                         "Generated from %s - edit that file, not this one" % source),
             ["lib_symbols"]]
     pages = []
     for i, (key, title) in enumerate(circuit.sheets.items()):

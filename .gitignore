@@ -12,3 +12,4 @@ hw/out/kicad/*-backups/
 hw/out/kicad/fp-info-cache
 hw/out/kicad/cmdrive_geometry.json
 hw/out/kicad/cmdrive.net
+mech/out/
