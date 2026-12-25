@@ -1,0 +1,36 @@
+(kicad_sch
+  (version 20230121)
+  (generator cmdrive)
+  (uuid "58f866e8-1326-5a90-a6f5-1d01f53fb90e")
+  (paper "A4")
+  (title_block
+    (title "regenclamp_tht - regeneration clamp")
+    (date "2026-12-25")
+    (rev "A")
+    (comment 1 "Generated from hw/cmdrive/clamp.py - edit that file, not this one")
+  )
+  (lib_symbols)
+  (sheet
+    (at 30 40)
+    (size 50 25)
+    (fields_autoplaced)
+    (stroke (width 0.1524) (type solid))
+    (fill (color 0 0 0 0))
+    (uuid "8bd2c010-77f2-572b-a90f-b74d7d9baa8d")
+    (property "Sheetname" "clamp"
+      (at 30 39.3 0)
+      (effects (font (size 1.27 1.27)) (justify left bottom))
+    )
+    (property "Sheetfile" "regenclamp_tht_clamp.kicad_sch"
+      (at 30 65.6 0)
+      (effects (font (size 1.27 1.27)) (justify left top))
+    )
+    (instances (project "regenclamp_tht" (path "/58f866e8-1326-5a90-a6f5-1d01f53fb90e" (page "2"))))
+  )
+  (text "Regeneration clamp, perfboard"
+    (at 32 52 0)
+    (effects (font (size 1.5 1.5)) (justify left))
+    (uuid "89a0cb35-ed45-5a56-a8e3-cc79e6581d96")
+  )
+  (sheet_instances (path "/" (page "1")))
+)

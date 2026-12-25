@@ -12,6 +12,23 @@ does not: how the generator hangs together, what is fragile, and what is still o
 - Nothing is committed. The project is an untracked directory inside the git repo `/home/yang/src`
   (branch `claude_edit`). Commit only if the owner asks.
 
+## Added 2026-12-25
+
+- README section "Building it with a ready-made VESC" (controller, regeneration clamp, wiring,
+  settings, operation). Nothing in it has been built.
+- `hw/cmdrive/clamp.py`: the input diode and brake chopper as a stand-alone clamp, variants `smd`
+  (JLCPCB, cmdrive catalogue parts only) and `tht` (perfboard). `make clamp` writes schematics,
+  BOMs and a wiring list to `hw/out/clamp/`. `tests/test_clamp.py` covers it. **The smd variant
+  has no board layout**: placement, router and fab code are still cmdrive-only.
+- `hw/cmdrive/jlc.py` takes a design name and has a second source (LCSC's product API) for parts
+  bought loose. Neither JLCPCB nor LCSC was reachable from the workspace this was written in, so the
+  live check has only run against canned replies in the tests.
+- Found, not fixed: on cmdrive the LED and BRK_SENSE divider load the comparator output, so the
+  real turn-off voltage is about 57 V, not the 55.5 V that `brake_thresholds()` returns. Fixing it
+  (LED to BRK_DRV, sense divider too) means re-routing the board.
+- `schematic.py` now writes reference and value beside, not over, a pin label that leaves upwards.
+  The committed cmdrive schematic was not regenerated.
+
 ## How it is built
 
 Everything is generated from Python; do not hand-edit files under `hw/out/`.

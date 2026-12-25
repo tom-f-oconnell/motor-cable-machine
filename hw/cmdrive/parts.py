@@ -209,3 +209,55 @@ HOLE_M3 = _generic("HOLE_M3", "Mounting hole 3.2 mm", "MountingHole", "generic:M
                    "H", "M3")
 FIDUCIAL = _generic("FIDUCIAL", "Fiducial 1 mm", "Fiducial", "generic:Fiducial_1mm_Mask2mm", 0, "none", "FID",
                     "fid")
+
+
+# ---------------------------------------- through-hole parts (perfboard regeneration clamp)
+# Bought loose and soldered by hand, so the class is always "hand".  The LCSC numbers are what
+# `make check-stock-clamp` looks up; every one of these is a standard part that DigiKey and Mouser
+# also stock under the same manufacturer part number.
+def tht(key, desc, sym, fp, lcsc, mpn, prefix, value=None, pin_names=None, lib="generic", **kw):
+    pins = symbol_pins(lib, sym)
+    for num, nm in (pin_names or {}).items():
+        assert num in pins, (key, num)
+        pins[num] = nm
+    return PartType(key, desc, "%s:%s" % (lib, sym), "generic:" + fp, pins, lcsc=lcsc, mpn=mpn, jlc="hand",
+                    prefix=prefix, value=value, **kw)
+
+
+def R_THT(value, watts=0.25):
+    key = "RT_%s_%gW" % (value, watts)
+    if key not in _cache:
+        fp = ("R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal" if watts <= 0.25
+              else "R_Axial_DIN0414_L11.9mm_D4.5mm_P15.24mm_Horizontal")
+        desc = ("%sΩ 1 %% metal film, 1/4 W axial" % value if watts <= 0.25
+                else "%sΩ 5 %% metal oxide, %g W axial" % (value, watts))
+        _cache[key] = tht(key, desc, "R", fp, None, "", "R", value=value if watts <= 0.25 else "%s %gW" % (value, watts))
+    return _cache[key]
+
+
+def C_THT(value, volts):
+    key = "CT_%s_%dV" % (value, volts)
+    if key not in _cache:
+        _cache[key] = tht(key, "%sF %d V ceramic, 5 mm pitch" % (value, volts), "C", "C_Disc_D5.0mm_W2.5mm_P5.00mm",
+                          None, "", "C", value="%s/%dV" % (value, volts), vmax=volts)
+    return _cache[key]
+
+
+FET_TO220 = tht("FET_TO220_100V", "N-MOSFET 100 V, 4.5 mΩ max, Qg 150 nC typ, TO-220", "Q_NMOS_GDS",
+                "TO-220-3_Vertical", "C2650", "IRFB4110PBF", "Q")
+LM393_DIP = PartType("LM393_DIP", "Dual comparator, open collector, DIP-8", LM393.symbol, "generic:DIP-8_W7.62mm",
+                     LM393.pins, lcsc="C5209", mpn="LM393P", jlc="hand")
+REF431_TO92 = tht("TL431_TO92", "2.5 V shunt reference 1 %, TO-92 (check the pin order in your part's data sheet)",
+                  "TL431LP", "TO-92_Inline", "C80098", "TL431ACLPR", "U", pin_names={"1": "R"})
+GATE_DRV_DIP = tht("TC4420", "6 A single low-side gate driver, non-inverting, DIP-8", "TC4422", "DIP-8_W7.62mm",
+                   "C48733", "TC4420CPA", "U", value="TC4420CPA")
+D_SB5100 = tht("SB5100", "Schottky 100 V 5 A, DO-201AD axial", "D_Schottky", "D_DO-201AD_P15.24mm_Horizontal",
+               "C417544", "SB5100", "D")
+D_TVS68 = tht("1.5KE68A", "TVS 58.1 V stand-off, 1.5 kW, DO-201 axial, unidirectional", "D_Zener",
+              "D_DO-201AD_P15.24mm_Horizontal", "C2959735", "1.5KE68A", "D")
+LED_THT = tht("LED_RED_5MM", "LED red 5 mm", "LED", "LED_D5.0mm", None, "", "D", value="red 5 mm")
+BRIDGE = tht("KBPC5010", "Bridge rectifier 50 A 1000 V, insulated metal case, 6.3 mm tabs (used as the input diode)",
+             "D_Bridge_+AA-", "Diode_Bridge_GeneSiC_KBPC_T", "C2940149", "KBPC5010", "BR",
+             pin_names={"2": "AC1", "3": "AC2"})
+CP_THT_10U = tht("CP_10u_50V", "Electrolytic 10 µF 50 V, radial 5 mm", "C_Polarized", "CP_Radial_D5.0mm_P2.00mm",
+                 None, "", "C", value="10u/50V", vmax=50, pin_names={"1": "+", "2": "-"})

@@ -8,6 +8,12 @@ VESC firmware), firmware glue and mechanical notes.
 **Status: designed and checked in software. Nothing here has been built or powered.**
 See [What has and has not been verified](#what-has-and-has-not-been-verified) before ordering.
 
+There are two ways to get the drive electronics. For a first machine, buy a ready-made VESC
+controller and a regeneration clamp: see
+[Building it with a ready-made VESC](#building-it-with-a-ready-made-vesc). The `cmdrive` board
+puts the same functions on one PCB and is described after that. Motor, drum, cord, frame, supply
+and the force script are the same either way.
+
 ## The design in one table
 
 | Question | Decision | Why |
@@ -41,9 +47,301 @@ Up to about 150 lbf the 600 W unit is enough at any normal tempo (0.64 m/s retur
 The 1200 W LRS-1200-48 needs 180 VAC or more, so it is only an option on 230 V mains.
 The board itself is laid out for 25 A of supply current.
 
-Also needed: a 3.3 Ω, 100 W or larger aluminium-housed resistor on a metal plate (brake resistor), a
+Also needed with the `cmdrive` board (the ready-made route has its own parts list in the next
+section): a 3.3 Ω, 100 W or larger aluminium-housed resistor on a metal plate (brake resistor), a
 normally-closed 70–80 °C thermostat clipped to it (optional, plugs into THERM), an inline fuse
 (20 A for the 600 W supply) and a normally-closed emergency-stop switch (plugs into E-STOP).
+
+## Building it with a ready-made VESC
+
+A "75100-class" VESC controller (75 V, 100 A) runs the same firmware and the same
+`firmware/lisp/cable.lisp` as the `cmdrive` board. It lacks one thing this machine needs: somewhere
+for the energy of the pull stroke to go. A mains supply cannot absorb it, and VESC firmware has no
+brake-resistor output. So the controller needs a regeneration clamp between it and the supply: a
+diode that stops current flowing back into the supply, and a resistor that is switched across the
+bus when its voltage rises.
+
+**Status: nothing in this section has been built.** Prices and stock were read from the linked
+pages on 25 December 2026. The controller's pinouts could not be read (they are pictures on the
+seller's page), so check each connector against the label on the unit.
+
+### Parts
+
+| # | Part | What to buy | Price | Notes |
+|---|---|---|---|---|
+| 1 | Motor | [48 V 1500 W gearless rear hub motor](https://www.amazon.com/Rear-Wheel-Motor-Conventional-5-31Inches/dp/B0FF9XWTC8) | about $98 | Price as of 12 December, not rechecked |
+| 2 | Controller | [Flipsky 75100 Pro V2.0, power-button version](https://flipsky.net/collections/v75-series/products/flipsky-75100-pro-v2-0-with-aluminum-pcb-based-on-vesc-for-electric-skateboard-electric-scooter-ebike-speed-controller) | $98 | 14–84 V, firmware 7.00, Bluetooth built in, Hall port, 10 AWG leads, cased with a heat sink |
+| 3 | Supply | [Mean Well LRS-600N2-48](https://bravoelectro.com/lrs-600n2-48.html) | $66 | See [Supply](#supply) for when to buy the RSP-1000-48 instead |
+| 4 | Regeneration clamp | [ODrive Regen Clamp, screw-terminal version (PWR-CLMP1-ST)](https://shop.odriverobotics.com/products/odrive-regeneration-clamp) | $89 | 12–58 V, ideal diode, 2 Ω 50 W resistor included. **Sold out on 25 December**: see the alternatives below |
+| 5 | Emergency stop | [Dayton 32W275 stop station, 1 NC, twist to release](https://www.zoro.com/dayton-push-button-cntrol-station-1nc-stop-22mm-32w275/i/G5209461) | $40 | Contacts 10 A at 600 VAC. Any boxed mushroom switch with a mains-rated normally-closed contact will do, and generic ones cost less |
+| 6 | Larger brake resistor (optional) | [ARCOL HS100 2R F, 2 Ω 100 W](https://www.digikey.com/en/products/detail/ohmite/HS100-2R-F/5307096) | $13 | Only if the included resistor runs too hot: see [Brake resistor](#brake-resistor) |
+| 7 | Wiring | Mains cord, 12 AWG silicone wire, ring or fork terminals, 5.5 mm bullet connectors or solder splices for the phases, heat-shrink, a 10 kΩ resistor | about $25 | Generic parts, no specific listing checked |
+
+Items 2 and 4 are what replace the board: $187. With the motor, supply and stop switch the
+electrical parts come to about $415.
+
+Other controllers work the same way. The plain
+[Flipsky 75100 with aluminium PCB](https://flipsky.net/collections/v75-series/products/flipsky-75100-with-aluminum-pcb-based-on-vesc-for-electric-skateboard-electric-scooter-ebike-speed-controller)
+is $73 but has no Bluetooth, so it needs a USB cable to a computer or a separate Bluetooth module
+on its UART port. Makerbase sells the same class as the MKSESC 75100 V2. Whatever you buy, it must
+run VESC firmware 6.00 or later (the script language arrived in 6.00).
+
+Alternatives to the ODrive clamp:
+
+| Option | Price | What changes |
+|---|---|---|
+| [SureStep STP-DRVA-RC-050A](https://www.automationdirect.com/pn/STP-DRVA-RC-050A) regeneration clamp (in stock) | $93 | Same wiring. Its internal 10 Ω resistor takes only about 5 A at 48 V (240 W). Add the external 10 Ω 100 W resistor (STP-DRVA-BR-100, price not checked) on terminals R1 and R2 for about 10 A, and set the regeneration limit to −9 A instead of −20 A. Pulls at 1 m/s above roughly 125 lbf will then feel lighter than set, because the controller reduces force to stay inside that limit |
+| [Build the clamp yourself](#building-the-clamp-yourself), on perfboard or as a JLCPCB-assembled board | about $40 with resistor and thermostat | Same wiring apart from the input diode. Clamps at a fixed 58 V instead of 2.5 V above the supply, so two controller settings differ. Not built or tested |
+| A 48 V (13-cell) e-bike battery in place of the supply | $150 and up | No clamp and no diode: the battery absorbs the pull stroke. This is how VESC controllers are normally used. You need a charger, a fuse at the battery rated for at least 60 V DC, and a battery whose management board accepts charge current through the discharge leads |
+
+Do not run the controller straight from the supply with no clamp. The first fast pull raises the
+bus voltage until the supply's over-voltage protection latches it off.
+
+### Wiring
+
+```
+                    emergency stop (NC, in the line conductor)
+ mains L ─────────────[ E-STOP ]────────── L ┐
+ mains N ─────────────────────────────────── N ├ LRS-600N2-48
+ mains earth ──────────────────────────────── ⏚ ┘   (earth the frame too)
+                                                 │ V+        │ V−
+                                              IN+│           │IN−
+                                            ┌────┴───────────┴────┐
+                     2 Ω brake resistor ─R+─┤     regen clamp     │
+                     on a metal plate   ─R−─┤                     │
+                                            └────┬───────────┬────┘
+                                             OUT+│           │OUT−
+                                              red│           │black
+                                            ┌────┴───────────┴────┐
+   hub motor phase wires (3 thick) ─────────┤ A B C               │
+   hub motor Hall cable (5 thin)   ─────────┤ HALL    VESC 75100  │
+   optional stop input             ─────────┤ PPM                 │
+                                            └─────────────────────┘
+```
+
+1. **Mains side.** Line, neutral and earth go to the supply's screw terminals, with the stop
+   switch's normally-closed contact in the line conductor. With the 12 A limit set below, the
+   supply stays near its 600 W rating, which is about 6 A from 115 V (estimated at 90 %
+   efficiency). The supply's terminals are exposed: fit its terminal cover or box it, and earth
+   the metal frame.
+2. **Supply to clamp to controller.** 12 AWG, each run under 0.5 m. Supply V+ and V− to the clamp's
+   IN+ and IN−, the clamp's OUT+ and OUT− to the controller's red and black leads. The controller
+   must be on the OUT side: the clamp can only protect what is downstream of its diode. Check
+   polarity with a meter before the first power-up. No fuse is needed on the output of this
+   supply, which limits its own current; with a battery a fuse is required.
+3. **Brake resistor** to the clamp's R+ and R−, bolted to the frame or to an aluminium plate.
+4. **Phases.** The motor's three thick wires go to the controller's three phase leads in any order.
+   Solder bullet connectors or splice them; do not use small lever connectors for 58 A.
+5. **Hall cable.** Hub motors usually use red for +5 V, black for ground and yellow, green and blue
+   for the three sensors, sometimes with a white wire for speed or temperature. Connect power and
+   ground as labelled on the controller's 6-pin HALL port and the three sensors in any order: motor
+   detection learns the order. If the motor has no temperature sensor, leave that pin empty. The
+   motor's plug will not match the port, so cut it off and splice to the controller's Hall adapter
+   lead (use the adapter lead if one is in the box).
+6. **Optional second stop.** VESC firmware has a kill-switch input (App Settings > General > Kill
+   Switch Mode). For a switch that also trips on a broken wire: a second normally-closed contact
+   from the PPM port's signal pin to ground, a 10 kΩ resistor from the signal pin to the port's 5 V
+   pin, and mode "PPM High". This releases the motor through firmware while the mains switch
+   removes power. It has not been tested.
+
+### Brake resistor
+
+A fast heavy pull returns about 500–700 J to the bus (670 W at 250 lbf and 1 m/s, from `make
+sizing`). With 2 Ω the clamp can take 25 A, about 1250 W, so peaks are covered. The average is what
+heats the resistor: a rep every three seconds near the maximum is around 200 W for as long as the
+set lasts. The included 50 W resistor handles that only if it is bolted to metal. A 300 g
+aluminium plate warms about 20–25 °C over a 30 s set at that rate. If it is too hot to touch after a
+set, fit the 100 W part. Slow reps return little: below about 0.4 m/s at 250 lbf the motor's own
+resistance uses all of it.
+
+The clamp holds the bus within about 2.5 V of the supply voltage, so near 50.5 V with the supply
+at 48 V. Leave the supply's trim at 48 V: the clamp's limit is 58 V.
+
+### First power-up and settings
+
+Use VESC Tool on a computer over USB for setup. Do steps 1–3 before connecting the motor.
+
+1. Power the supply, clamp and controller with no motor. Trim the supply to 48.0 V. VESC Tool should
+   show about 48 V input.
+2. On the Firmware page, note the hardware name it reports. Only ever load firmware built for that
+   name. The unit ships with 7.00, which is recent enough, so there is no need to update.
+3. Set these and write them to the controller. The stock defaults are for a battery (100 A in both
+   directions, 90 V) and will trip the supply.
+
+   | Setting (Motor Settings > General) | Value | Why |
+   |---|---|---|
+   | Battery Current Max | 12 A | What the 600 W supply delivers continuously |
+   | Battery Current Max Regen | −20 A | What 2 Ω can absorb at 50 V, with margin |
+   | Maximum Input Voltage | 56 V | A fault here means the clamp is not working. A fault releases the cord |
+   | Battery Voltage Cutoff Start / End | 42 V / 40 V | The wizard otherwise sets these for a battery |
+   | Motor Current Max / Max Brake | 15 A / −15 A for first tests, 80 A / −80 A later | 58 A is 250 lbf on the 80 mm drum |
+   | Absolute Maximum Current | 150 A | The controller's default |
+
+   Set these again after any "restore defaults" or after running the setup wizard, which
+   overwrites the battery limits.
+4. Connect the phases and the Hall cable. With the drum free to turn and no cord on it, run the
+   "Setup Motors FOC" wizard (large outrunner, direct drive). It should find the Hall sensors and
+   report resistance, inductance and flux linkage. Put those into `model/sizing.py` and re-run
+   `make sizing`. Then enter the table from step 3 again.
+5. In Motor Settings > Additional Info set motor poles to 46, gear ratio to 1 and wheel diameter
+   to 83 mm (drum groove diameter plus one cord diameter). The script's position and speed depend on
+   these.
+6. Set App Settings > General > App to Use to "UART", so that no throttle input can command the
+   motor. If Bluetooth stops working after that, put the setting back as shipped.
+7. Test the clamp before trusting it. From VESC Tool's bottom toolbar run the bare motor at a duty
+   of 0.5, then apply 3 A of brake current. The rotor holds only about 10 J at that speed, so the
+   resistor will not warm, but that is enough to push the bus past 56 V if the clamp is not
+   working. Pass: the motor stops and the input voltage peaks near 50–51 V. Fail: an over-voltage
+   fault, which means the clamp or resistor wiring is wrong.
+
+### Operating it
+
+1. Fit the drum and cord, clamp the frame down, and calibrate: with a fixed current set in VESC
+   Tool, read the force on a luggage scale at three currents in both directions. That gives `kt` and
+   `drag-n` for the top of `cable.lisp`. Put your own values in before loading it.
+2. Load the script: VESC Dev Tools > Lisp, open `firmware/lisp/cable.lisp`, Upload. It is stored on
+   the controller and starts at every power-up, disarmed.
+3. There is no phone page yet. Set the force from the Lisp page's command line, over USB or
+   Bluetooth. Force is in newtons (1 lbf = 4.45 N):
+
+   ```
+   (def home (get-dist))    ; with the handle parked: call this position zero
+   (def f-set 44.5)         ; 10 lbf
+   (def armed 1)            ; apply force
+   (def armed 0)            ; release
+   ```
+
+   Any BLE client can do the same with the three packet types documented in the script.
+4. Start at a few newtons with `f-max` lowered to what you are testing. If the cord pays out when
+   it should wind in, tick "Invert Motor Direction" in the motor settings; do not change signs in
+   the script.
+5. Keep the motor current limit low until the direction, the end stops and the stop switch have
+   each been tried. Then raise it in steps.
+6. Pressing the stop switch removes mains from the supply. The cord goes slack once the supply's
+   output capacitors have drained. By estimate from the supply's hold-up time that is tens of
+   milliseconds at high force and up to about half a second at light force; measure it on your
+   unit. Twist to release, wait for the controller to boot, and arm again.
+
+The controller's case is its heat sink. At a held force all the current sits in one or two of its
+transistors, so the firmware's temperature limit may reduce force during long heavy holds before
+the motor itself is warm. Bolt the case to the frame, or add a fan, if that happens.
+
+### Building the clamp yourself
+
+`hw/cmdrive/clamp.py` is the cmdrive board's input diode and brake chopper as a circuit of its own, in
+two variants. `make clamp` writes both to `hw/out/clamp/`.
+
+| | Perfboard (`regenclamp_tht`) | JLCPCB assembly (`regenclamp_smd`) |
+|---|---|---|
+| Parts | Through-hole, bought loose | Only parts already in the cmdrive catalogue |
+| Input diode | KBPC5010 bridge rectifier bolted to the frame, about 0.9 V and 11 W at 12 A | Ideal diode (LM5050-1 and a FET), under 0.2 W |
+| Files | Schematic (KiCad and PDF), parts list, [wiring list](hw/out/clamp/regenclamp_tht_wiring.md) | Schematic (KiCad and PDF), JLCPCB BOM |
+| What is missing | Nothing to order but the parts | **A board layout.** It cannot be ordered yet |
+| Stock check | `make check-stock-clamp` against LCSC | `make check-stock-clamp` against JLCPCB's library |
+
+**Status: neither has been built.** KiCad reads both schematics back to the same netlist as the
+model, and `tests/test_clamp.py` checks polarity, thresholds and the 12 V rail's current budget.
+The stock check could not reach JLCPCB or LCSC from where this was written. The perfboard parts
+were looked up by hand instead (table below); the JLCPCB variant's parts all passed the cmdrive
+stock check on 12 December.
+
+How it works, both variants: a comparator watches the bus through a divider. Above 57.8 V it turns
+a FET on, which puts the brake resistor across the bus; below about 55.6 V it turns it off. A 2.5 V shunt
+reference sets the threshold and a second one makes the 12 V rail for the comparator and gate
+driver from the bus. With no power on the 12 V rail the FET is held off.
+
+#### Perfboard parts
+
+Prices and stock are from LCSC's pages and product API as cached between October and December
+2026, so run `make check-stock-clamp` before ordering. LCSC sells some of these in fives. Every
+numbered part is a standard type that DigiKey and Mouser also stock under the same part number.
+
+| Ref | Part | LCSC | Qty | Each | Stock seen |
+|---|---|---|---|---|---|
+| BR1 | KBPC5010 bridge rectifier, 50 A, insulated metal case, 6.3 mm tabs | C2940149 | 1 | $0.62 | 76 |
+| Q2 | IRFB4110PBF N-MOSFET, 100 V, TO-220 | C2650 | 1 | $1.01 | 14,435 |
+| U3 | TC4420CPA gate driver, DIP-8 | C48733 | 1 | $1.69 | 94 |
+| U2 | LM393P dual comparator, DIP-8 | C5209 | 1 | $0.15 | 715 |
+| U4, U5 | TL431ACLPR 2.5 V shunt reference, TO-92 | C80098 | 2 | $0.14 | 19,215 |
+| D3 | 1.5KE68A TVS diode, axial | C2959735 | 1 | $0.19 | 2,280 |
+| D4 | SB5100 Schottky diode, 100 V 5 A, axial | C417544 | 1 | $0.15 | 640 |
+| CB1, CB2 | 470 µF 100 V electrolytic, 16 × 31.5 mm | C18164658 | 2 | $0.69 | 1,282 |
+| R113 | 3.9 kΩ 2 W resistor | any | 1 | about $0.20 | |
+| R101–R115 | ¼ W 1 % resistors: 100 kΩ × 4, 10 kΩ × 5, 4.7 Ω, 9.1 kΩ, 1 MΩ, 6.8 kΩ, 39 kΩ | any kit | 14 | cents | |
+| C101–C106 | Ceramic 1 µF, 100 nF × 2, 1 nF × 2 (50 V); electrolytic 10 µF 50 V | any | 6 | cents | |
+| D5 | Red 5 mm LED | any | 1 | cents | |
+| | Perfboard, 5 × 7 cm, pad per hole: [Adafruit 4786](https://www.adafruit.com/products/4786), pack of 3 | | 1 | $2.95 | Out of stock on 25 December; any generic 5 × 7 cm board will do |
+| | Clip-on TO-220 heat sink for Q2 | any | 1 | about $1 | |
+| | Brake resistor, 3.3 Ω 100 W: [ARCOL HS100 3R3 J](https://www.digikey.com/en/products/detail/ohmite/HS100-3R3-J/5307116) | | 1 | $12.56 | |
+| | Thermostat for the resistor, 80 °C normally closed, 15 A at 125 VAC: [Cantherm CS708025Z](https://www.digikey.com/en/products/detail/cantherm/CS708025Z/2195544) | | 1 | $4.69 | |
+| | Lever connectors for the power joints: [WAGO 221-613](https://www.zoro.com/wago-lever-wire-connector-10-awg-max-3-port-transparent-polycarbonate-insulation-600-v-41-a-30-pk-221-613k194-4045/i/G912175121), 41 A | | 4 | about $1.25 | Zoro sells them in a pack of 30 for $26.69 |
+| | 6.3 mm insulated quick-connect terminals, 12 AWG wire | any | | about $5 | |
+
+That is about $7 of numbered parts from LCSC (buying the fives), about $40 with everything in the
+table, before shipping. Bought assembled, the ODrive clamp is $89 with its resistor.
+
+#### Building it on perfboard
+
+1. Work from the [wiring list](hw/out/clamp/regenclamp_tht_wiring.md): one line per net, every
+   pin on a line joined together. The schematic PDF shows the same thing with a label on every pin.
+2. Keep the heavy current off the perfboard's pads. The path that carries 17 A is: resistor R−,
+   a 14 AWG wire soldered to Q2's drain leg, Q2's source leg, a 14 AWG wire to the ground joint.
+   D4 goes straight from the drain leg to the bus wire. Everything else on the board carries
+   milliamps.
+3. The bridge rectifier is not on the board. Bolt it to the frame (its case is insulated). Supply
+   positive goes to one AC tab with a short jumper to the other, the "+" tab is the bus, the "−"
+   tab stays empty.
+4. Join with lever connectors, two linked by a short wire for each joint: the bus (bridge "+",
+   controller red, resistor R+, board VBUS) and ground (supply negative, controller black, Q2's
+   source wire, board GND).
+5. CB1 and CB2 go across the board's VBUS and GND wires, D3 beside them with its band to VBUS.
+6. Look up the pin order of Q2, U4 and U5 in the data sheet of the part you bought. For the usual
+   parts: TO-220 with the label facing you and legs down is gate, drain, source; a TL431 in TO-92
+   with the flat face toward you and legs down is reference, anode, cathode. Makers number these
+   pins differently, which is why the wiring list names them by function.
+7. R104, R105 and R106 set the threshold. Use 1 % parts and measure them if you can.
+8. Clip the thermostat's wires into the mains line conductor in series with the emergency stop,
+   and bolt the thermostat to the brake resistor. If the FET ever fails shorted, the resistor sits
+   across the supply at 700 W; the thermostat then removes mains. Fit it with the JLCPCB variant
+   too: that board's own thermostat input cannot help with a shorted FET.
+
+Checks before the controller is connected, with the brake resistor disconnected and the supply at
+48 V: the 12 V rail reads 11.5–12.8 V; U4's cathode reads 2.5 V; U2 pin 3 reads about 2.05 V
+(the bus divided by 23); the LED is off. Bridge R105 with a wire for a moment: the LED lights. That
+is the chopper switching, at half the real threshold. Remove the wire, connect the resistor, and
+check that it stays cold.
+
+#### What changes in the setup above
+
+| | ODrive clamp | This clamp |
+|---|---|---|
+| Bus voltage while braking | about 50.5 V | 55.6–57.8 V |
+| Maximum Input Voltage (step 3) | 56 V | 61 V |
+| Battery Current Max Regen (step 3) | −20 A | −15 A (3.3 Ω carries 17 A at 56 V) |
+| Clamp test (step 7) | peaks near 50–51 V | peaks near 58 V; a fault at 61 V means it is not working |
+| Supply trim | 48 V | 48 V, and never above 52 V: the chopper must stay off at the supply's own voltage |
+| Bus voltage at rest | 48 V | about 47 V on perfboard (bridge drop), 48 V with the ideal diode |
+
+### What the board adds
+
+Force, speed and control quality are the same: both run the same firmware on the same motor, and
+the ready-made controller has more current and voltage headroom. The board's advantages are
+integration and a few hardware-level details:
+
+| | Ready-made VESC and clamp | `cmdrive` board |
+|---|---|---|
+| Regeneration | External clamp box and resistor | Diode and brake chopper on the board, thresholds fixed in hardware, the processor can see when the chopper is on, thermostat input for the resistor |
+| Emergency stop | Mains switch (the supply takes an estimated 0.02–0.5 s to drain), plus an optional firmware kill input | Loop in series with the gate driver's enable: stops at once, with the processor still powered and reporting |
+| Safe defaults | Typed into VESC Tool; a reset restores battery-sized limits | Compiled into the firmware (12 A supply limit, −17 A regeneration, 61 V fault) |
+| Current measurement | About 0.25 A per ADC count if the unit matches the firmware's `75_100_V2` hardware file: about 1 lbf per count | 0.081 A per count: 0.35 lbf per count. Matters only for light loads |
+| Load cell | An I²C bridge ADC breakout (NAU7802) on the COMM port, read from the script | The same chip on the board |
+| Rotor angle | Hall sensors, or an SPI encoder in place of them on the same port | Hall and SPI encoder ports side by side |
+| Radio | Bluetooth (on the Pro V2.0) | ESP32-C3 running VESC Express: Bluetooth and Wi-Fi |
+| Fan | None | 12 V output switched on transistor temperature |
+
+In neither case does the script read a load cell yet. None of the board's additions is needed to
+prove the machine. Build with the ready-made controller first, measure the motor, and order the
+board only if you want the hardware stop, the single-PCB packaging, or more than one machine.
 
 ## The board
 
@@ -83,9 +381,9 @@ fan over the FETs (FAN connector; set the firmware's AUX output to switch on FET
 Cost at JLCPCB, checked against their live library by `make check-stock`: parts $37 per assembled
 board, 25 "extended" part types at about $3 each per order, plus boards, assembly and shipping:
 roughly $115 each for two assembled boards, $70 each for five. For a single prototype that is no
-cheaper than a ready-made VESC 75100-class controller ($70–100), which runs the same firmware and
-scripts but has no brake chopper, input diode, load-cell input or radio; the board earns its keep
-if you want those on one PCB or build more than one.
+cheaper than a ready-made controller plus a regeneration clamp (about $190, see
+[above](#building-it-with-a-ready-made-vesc)), and those are tested hardware.
+[What the board adds](#what-the-board-adds) lists what you get for building it.
 
 ## Building the files
 
@@ -99,6 +397,8 @@ make schematic       # hw/out/kicad/*.kicad_sch and hw/out/cmdrive_schematic.pdf
 make board           # place, route (several minutes) and run KiCad's design-rule check
 make fab             # hw/out/fab: gerbers, BOM and placement file for JLCPCB
 make check-stock     # compare the BOM with JLCPCB's stock and prices (needs network)
+make clamp           # regeneration clamp for a ready-made VESC: schematics, BOMs, wiring list
+make check-stock-clamp   # stock and prices for both clamp variants (UNITS=5 by default)
 make test            # the test suite (make test-fast skips the tests that start KiCad)
 ```
 
@@ -144,11 +444,18 @@ Not verified, in order of risk:
 4. **Footprints come from JLCPCB/EasyEDA's library** (converted, courtyards regenerated). The
    pin-1 orientation of polarised parts in the placement file must be checked in JLCPCB's
    preview before paying; this is normal for any KiCad-to-JLCPCB order.
-5. **First programming needs an ST-Link** on the SWD header. The STM32's USB bootloader is
+5. **The brake chopper on cmdrive turns off nearer 57 V than the 55.5 V stated above.** Its LED
+   and the MCU's sense divider hang on the comparator output, which `brake_thresholds()` does not
+   model; by hand calculation the hysteresis is about 1 V, not 2.3 V. The chopper still works but
+   switches more often. The stand-alone clamp (`hw/cmdrive/clamp.py`) puts the LED on the gate
+   driver's output instead; cmdrive has not been changed.
+6. **First programming needs an ST-Link** on the SWD header. The STM32's USB bootloader is
    reachable (bridge BOOT while powering up), but it also listens on pins this board uses, so
    USB flashing may not be reliable.
 
-## Bring-up order
+## Bring-up order (cmdrive board)
+
+For a ready-made controller use [First power-up and settings](#first-power-up-and-settings) instead.
 
 1. Inspect, then power VIN+ from a current-limited bench supply at 20 V / 0.2 A with nothing
    connected. Expect about 12 V, 5 V and 3.3 V on the rails, POWER lit, and under 60 mA.
@@ -188,8 +495,9 @@ Not verified, in order of risk:
 
 ## Safety
 
-This machine can pull 250 lbf on a cord attached to a person. The hardware has an emergency-stop
-loop, a current limit, over-voltage and over-temperature cut-offs, and the firmware drops the force
+This machine can pull 250 lbf on a cord attached to a person. The hardware has an emergency stop
+(a loop on the board, or a mains switch with a ready-made controller), a current limit,
+over-voltage and over-temperature cut-offs, and the firmware drops the force
 if the control script stops. Loss of power or any fault *releases* the cord rather than pulling
 harder. That is the safer direction, but a load that vanishes mid-lift can still drop you:
 start light, keep the stop switch within reach, limit `f-max` to what you are testing, and treat
@@ -206,7 +514,9 @@ hw/cmdrive/schematic.py    KiCad schematic writer
 hw/cmdrive/board.py        KiCad board builder and design-rule check (runs under KiCad's Python)
 hw/cmdrive/router/         autorouter (C core, Python bookkeeping)
 hw/cmdrive/fab.py          gerbers, BOM and placement file
-hw/cmdrive/jlc.py          stock and price check
+hw/cmdrive/jlc.py          stock and price check (JLCPCB for assembled parts, LCSC for loose ones)
+hw/cmdrive/clamp.py        stand-alone regeneration clamp for a ready-made VESC, two variants
+hw/out/clamp/              generated: clamp schematics, BOMs, perfboard wiring list
 hw/lib/                    symbols and footprints (JLCPCB/EasyEDA conversions, a few KiCad stock parts)
 hw/out/                    generated: schematic PDF, KiCad project, fabrication files
 firmware/vesc/             VESC hardware target for the board

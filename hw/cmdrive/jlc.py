@@ -1,10 +1,14 @@
-"""Check the bill of materials against the live JLCPCB assembly library.
+"""Check a bill of materials against live stock.
 
 For every bought part: does the C-number exist, is it in stock, is it still in
 the library class we assumed (basic / extended), and does its description
 mention the value we think it has?  Also totals the parts cost.
 
-usage: python -m cmdrive.jlc [boards]      (network access needed)
+Two sources, same C-numbers:
+  jlc    JLCPCB's assembly library: what they can put on a board (cmdrive, clamp-smd)
+  lcsc   LCSC's shop: what you can buy loose and solder yourself (clamp-tht)
+
+usage: python -m cmdrive.jlc [boards] [cmdrive | clamp-smd | clamp-tht]      (network access needed)
 """
 
 import json
@@ -14,6 +18,7 @@ import time
 import urllib.request
 
 URL = "https://jlcpcb.com/api/overseas-pcb-order/v1/shoppingCart/smtGood/selectSmtComponentList"
+LCSC_URL = "https://wmsc.lcsc.com/ftps/wm/product/detail?productCode="
 EXT_FEE = 3.0   # USD per distinct extended part, per order
 
 
@@ -34,6 +39,35 @@ def lookup(code, retries=3):
             err = e
             time.sleep(1.5 * (attempt + 1))
     raise err
+
+
+def lookup_lcsc(code, retries=3):
+    """The same part in LCSC's shop, reshaped to the fields ``check`` reads from a JLCPCB record."""
+    req = urllib.request.Request(LCSC_URL + code, headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"})
+    err = None
+    for attempt in range(retries):
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                data = json.load(resp)
+            return lcsc_record(data.get("result"), code)
+        except Exception as e:  # network hiccup: retry
+            err = e
+            time.sleep(1.5 * (attempt + 1))
+    raise err
+
+
+def lcsc_record(r, code):
+    if not r or r.get("productCode") != code:
+        return None
+    ladder = sorted((int(t["ladder"]), float(t.get("usdPrice") or t.get("productPrice") or 0))
+                    for t in r.get("productPriceList") or [])
+    prices = [{"startNumber": q, "endNumber": (ladder[i + 1][0] - 1 if i + 1 < len(ladder) else -1),
+               "productPrice": pr} for i, (q, pr) in enumerate(ladder)]
+    return {"componentCode": code, "stockCount": r.get("stockNumber") or 0, "componentPrices": prices,
+            "componentModelEn": r.get("productModel") or "",
+            "describe": " ".join(str(r.get(k) or "") for k in ("brandNameEn", "productIntroEn", "productDescEn",
+                                                               "encapStandard")),
+            "minBuy": ladder[0][0] if ladder else 1}
 
 
 def unit_price(p, qty):
@@ -60,18 +94,20 @@ def value_tokens(value, key):
     return []
 
 
-def check(circuit, boards=5, out=sys.stdout):
+def check(circuit, boards=5, out=sys.stdout, source="jlc"):
     rows, problems = [], []
+    find = lookup if source == "jlc" else lookup_lcsc
+    shop = "JLCPCB" if source == "jlc" else "LCSC"
     for ptype, refs in circuit.bom().items():
         lcsc, cls, mpn = ptype.lcsc, ptype.jlc, ptype.mpn
         value = ptype.value or ptype.mpn or ptype.key
         if not lcsc:
             continue
-        p = lookup(lcsc)
+        p = find(lcsc)
         time.sleep(0.25)
         need = len(refs) * boards
         if p is None:
-            problems.append("%s (%s): not found in the JLCPCB library" % (lcsc, value))
+            problems.append("%s (%s): not found at %s" % (lcsc, value, shop))
             continue
         lib = {"base": "basic", "expand": "ext"}.get(p.get("componentLibraryType"), "?")
         if p.get("preferredComponentFlag") and lib == "ext":
@@ -80,10 +116,10 @@ def check(circuit, boards=5, out=sys.stdout):
         price = unit_price(p, need)
         text = "%s %s %s" % (p.get("describe") or "", p.get("componentModelEn") or "",
                              p.get("componentSpecificationEn") or "")
-        if cls != "hand" and lib != cls:
+        if source == "jlc" and cls != "hand" and lib != cls:
             problems.append("%s %s: assumed %s, library says %s" % (lcsc, value, cls, lib))
         if stock < need:
-            problems.append("%s %s: need %d, JLCPCB has %d" % (lcsc, value, need, stock))
+            problems.append("%s %s: need %d, %s has %d" % (lcsc, value, need, shop, stock))
         elif stock < 20 * need:
             problems.append("%s %s: thin stock (%d for %d needed)" % (lcsc, value, stock, need))
         toks = value_tokens(value, ptype.key)
@@ -106,8 +142,21 @@ def check(circuit, boards=5, out=sys.stdout):
     return rows, problems
 
 
-if __name__ == "__main__":
-    from . import circuit as _c
+def main(argv):
+    boards = int(argv[0]) if argv else 5
+    which = argv[1] if len(argv) > 1 else "cmdrive"
+    if which == "cmdrive":
+        from . import circuit as _c
+        circuit, source = _c.build(), "jlc"
+    elif which in ("clamp-smd", "clamp-tht"):
+        from . import clamp as _k
+        circuit, source = _k.build(which[6:]), ("jlc" if which == "clamp-smd" else "lcsc")
+    else:
+        raise SystemExit("unknown design %r: cmdrive, clamp-smd or clamp-tht" % which)
+    print("%s, %d off, stock and prices from %s\n" % (circuit.name, boards, "JLCPCB" if source == "jlc" else "LCSC"))
+    _, probs = check(circuit, boards, source=source)
+    return 1 if probs else 0
 
-    _, probs = check(_c.build(), int(sys.argv[1]) if len(sys.argv) > 1 else 5)
-    sys.exit(1 if probs else 0)
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

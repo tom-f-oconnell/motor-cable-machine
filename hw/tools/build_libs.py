@@ -23,6 +23,13 @@ SYMBOLS = {
     "Connector_Generic": ["Conn_01x01", "Conn_01x05", "Conn_01x06", "Conn_01x10"],
     "Mechanical": ["MountingHole", "Fiducial"],
 }
+# through-hole parts of the perfboard regeneration clamp (hw/cmdrive/clamp.py); appended after the
+# lists above so that the order of the existing library entries does not change
+SYMBOLS_THT = {
+    "Device": ["Q_NMOS_GDS", "D_Schottky", "D_Zener", "C_Polarized", "LED", "D_Bridge_+AA-"],
+    "Reference_Voltage": ["TL431LP"],
+    "Driver_FET": ["TC4422"],
+}
 FOOTPRINTS = {
     "Resistor_SMD": ["R_0603_1608Metric", "R_1206_3216Metric"],
     "Capacitor_SMD": ["C_0603_1608Metric", "C_0805_2012Metric", "C_1206_3216Metric", "C_1210_3225Metric"],
@@ -30,6 +37,14 @@ FOOTPRINTS = {
                                    "PinHeader_1x10_P2.54mm_Vertical"],
     "MountingHole": ["MountingHole_3.2mm_M3"],
     "Fiducial": ["Fiducial_1mm_Mask2mm"],
+    # perfboard clamp: only named in the schematic, there is no board for these
+    "Resistor_THT": ["R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal",
+                     "R_Axial_DIN0414_L11.9mm_D4.5mm_P15.24mm_Horizontal"],
+    "Capacitor_THT": ["C_Disc_D5.0mm_W2.5mm_P5.00mm", "CP_Radial_D5.0mm_P2.00mm"],
+    "Package_TO_SOT_THT": ["TO-220-3_Vertical", "TO-92_Inline"],
+    "Package_DIP": ["DIP-8_W7.62mm"],
+    "Diode_THT": ["D_DO-201AD_P15.24mm_Horizontal", "Diode_Bridge_GeneSiC_KBPC_T"],
+    "LED_THT": ["LED_D5.0mm"],
 }
 
 
@@ -206,7 +221,7 @@ def fix_easyeda_footprints():
 def main(share):
     # symbols
     out = ["kicad_symbol_lib", ["version", "20220914"], ["generator", "cmdrive"]]
-    for lib, names in SYMBOLS.items():
+    for lib, names in list(SYMBOLS.items()) + list(SYMBOLS_THT.items()):
         tree = loads(open(os.path.join(share, "symbols", lib + ".kicad_sym")).read())
         have = {s[1]: s for s in findall(tree, "symbol")}
         for n in names:
