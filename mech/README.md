@@ -1,8 +1,10 @@
-# Drum and motor mounts
+# Drum, motor mounts and electronics enclosure
 
 CAD for the mechanical parts of the cable machine: the cord drum, a cradle that holds the hub motor
-by its axle, and two bases for the cradle: a wooden floor, or the upright of a squat rack. The parts
-are parametric (build123d, with [cad-build](https://github.com/tom-f-oconnell/cad-build) and
+by its axle, two bases for the cradle (a wooden floor, or the upright of a squat rack), and an
+[enclosure](#electronics-enclosure) for the controller, the supply, the clamp and the brake
+resistor. The parts are parametric (build123d, with
+[cad-build](https://github.com/tom-f-oconnell/cad-build) and
 [cad-render](https://github.com/tom-f-oconnell/cad-render)): edit `params.toml`, run `make mech`
 from the top of the repository, and `mech/out/` gets STEP, STL and DXF files, print plates, pictures
 and a report.
@@ -248,13 +250,198 @@ and not away from it. At 250 lbf the clamp has to hold 1112 N along the upright;
 
 ![Views of the rack mount](docs/preview_rack_views.png)
 
+## Electronics enclosure
+
+![The electronics on their plate, cover off](docs/preview_enclosure.png)
+
+An aluminium plate, 242 x 430 mm and 3/16" (4.76 mm) thick, with everything bolted to it, under a
+printed cover 238 x 370 mm and 49 mm high. It holds the ready-made controller, the mains supply, the
+clamp board (the perfboard, or later a circuit board with the same 50 x 70 mm outline), the brake
+resistor with its thermostat, the bridge that serves as the clamp's input diode, and the four lever
+connectors. The plate is the chassis, the heat sink and the earth. Every cable enters through the
+bottom wall.
+
+### Not on the floor
+
+Only the motor, the drum and the guide pulley belong at floor level. The supply does not, and nor
+does the brake resistor:
+
+* The LRS-600N2 is a component for building into equipment: a perforated case, a fan that starts
+  when it is warm, mains on open screw terminals, and a humidity rating that excludes condensation.
+  Mean Well's installation notes ask for its fan and vents to be kept free. Dust, chalk and a
+  knocked-over bottle all end up on a floor.
+* In a cavity under a platform there is no air to carry away what the supply and the brake
+  resistor give off.
+
+So the supply goes in the same box as the rest, and the box hangs upright, cables down, on a rack
+upright or on a wall beside the machine, with its lower edge 30 cm or more above the floor. The
+motor's cable is then the only wiring at floor level: three phase wires and the Hall cable. If it
+does not reach, lengthen the phase wires with 10 AWG and the Hall wires with a ready-made extension
+or a screened cable, and keep the run to a couple of metres.
+
+### What is where
+
+From the left as you face it: a lane 80 mm wide with the controller at the bottom (motor leads
+down, power leads up), the joint block for the lever connectors above it and the clamp board at the
+top; a 14 mm channel for wires; the supply, lying on its base with the fan to the front and the
+terminals at the bottom, and above it the brake resistor in a compartment of its own, with slots to
+the front and the side. In that position the supply's line, neutral and earth terminals are on the
+right and its DC terminals towards the middle, so mains stays in the bottom right corner. The one
+exception is the thermostat's pair of wires, which run up the channel in their own sheath.
+
+| | Case | In the box as drawn |
+|---|---|---|
+| Flipsky 75100 Pro V2.0 | 103 x 58 x 27.7 | fits (the default) |
+| Flipsky 75100 with aluminium PCB, V2.0 | 103 x 58 x 24 | fits; the same holes |
+| Makerbase MKSESC 75100 V2 | no size published that I could find | measure it: up to 109 x 58 x 33 fits once `[controller]` is set |
+| 75200 class (Flipsky 75200 Pro V2.0, Makerbase MKSESC 75200 V2) | 130 x 67.7 x 28 to 39 | needs `[controller]` set, `enclosure.lane = 90` and, for the taller Flipsky, `enclosure.height = 55`; the cover is then 248 mm wide, for a bed of 260 |
+
+None of these controllers has mounting holes, so the controller lies on a thermal pad under an
+aluminium bar on two M4 studs. `controller.bar_from_end` (35 mm) says where the bar crosses the
+case, measured from the end the power leads leave: put it where the top of yours is flat or
+finned, clear of the sockets. I placed it from the seller's photographs.
+
+### The plate
+
+![The plate and what each hole is for](docs/preview_enclosure_plate.png)
+
+36 holes, 24 of them threaded, so this is the one part worth having cut.
+`out/aluminium/enclosure_plate.dxf` and `controller_bar.dxf` are the outlines at full size in
+millimetres. [SendCutSend](https://sendcutsend.com/materials/6061-aluminum) lists 6061 in 0.187"
+and taps aluminium of that thickness; it resizes a hole to suit the tap you pick for it, and the
+smallest tap it offers depends on the thickness, so check M3 on its page. Threaded holes are drawn
+as their tap drills (2.5 mm for M3, 3.3 for M4, 4.2 for M5) for tapping them yourself. If a
+service cannot cut the two 2.5 mm holes, leave them out and drill them.
+
+By hand: a piece of 3/16" 6061 sawn to 242 x 430 mm, and the table of holes in `out/report.md`,
+which gives every position from the lower left corner. `enclosure_plate.svg` is the same at full
+size if you would sooner glue a paper pattern on, tiled over several sheets. The bar is any offcut:
+84 x 20 mm, two 4.5 mm holes 70 mm apart.
+
+Leave the plate bare where parts bolt on: that is where heat and the earth connection pass.
+
+### The cover and the small printed parts
+
+![The cover closed, on a rack and on a wall, and its two halves](docs/preview_enclosure_cover.png)
+
+`out/print/cover_lower.3mf` and `cover_upper.3mf` are the two halves on the bed, front down. They
+need no support: the slots in the side walls end in a point, and the openings for the cables are
+open towards the plate, so the cover lifts off without disturbing a cable. Each half is
+238 x 185 mm, which just fits the 250 x 210 mm bed of `[printer]`; together about 500 g of filament.
+`enclosure_parts.3mf` has the board tray, the joint block with its cap, and four wall spacers.
+
+Material: not PLA. PETG at least, and for a box with mains in it a self-extinguishing grade is
+worth its price (Prusament PETG V0 is one, sold for electronics housings). The upper half sits
+over the brake resistor, where the plate can reach the thermostat's 80 C before it trips, and PETG
+softens at about that temperature. ASA, ABS or a polycarbonate blend is better there if your
+printer can manage it.
+
+### Fitting the electronics
+
+Hardware is listed in `out/report.md` under "Things to buy for the enclosure". The circuit, the
+wire sizes and the order of first power-up are in the [main README](../README.md#wiring).
+
+1. Tap the holes and take the burrs off both faces.
+2. **Supply.** Set its input voltage switch first: 115 V in the US. It is on the case, and out
+   of reach once the cover is on. Bolt the supply on from behind with four M4 x 8 screws and
+   washers. No longer: its base allows 3 mm of screw, and these go 2.4 mm in.
+3. **Controller.** Screw the two 45 mm studs in until they are flush with the back of the plate,
+   with thread-locker. Thermal pad, controller (power leads up), bar, washers, nyloc nuts. Snug is
+   enough: the bar only presses the case onto the pad.
+4. **Brake resistor** on thermal compound with four M4 x 8, and the thermostat on compound just
+   below it with two M3 x 6. The thermostat has to feel the resistor through the plate, so it sits
+   3 mm from the resistor's flange.
+5. **Bridge** on compound at the bottom of the channel, one M5 x 16.
+6. **Board tray** with two M4 x 6, then the board: it drops in between the four corners, and two
+   M3 screws with large washers hold it. The tray's own screws are under the board.
+7. **Joint block.** Two connectors with their ports down, two with their ports up, the cap, one
+   M4 x 20. The lower pair take the wires that come from below, the upper pair those from above,
+   and a short link over the cap joins each lower one to the one above it: left for the bus, right
+   for ground.
+8. Cable clamps, earth screw.
+
+Wiring, as far as the box shapes it:
+
+* **Mains.** The cord through its clamp. Green to the earth screw with a ring terminal, and a link
+  from there to the supply's earth terminal. White to N. Black to the two-way connector, on through
+  one core of the two-core flex to the thermostat, back through the other core, to L. The flex
+  keeps its sheath all the way up the channel and into the resistor's compartment; use insulated
+  right-angle receptacles on the thermostat's tabs.
+* **DC.** Supply +V to both AC tabs of the bridge. The bridge's "+" tab up the channel to the lower
+  left connector; supply -V up the channel to the lower right one; the controller's red and black
+  into the same two. Board VBUS and resistor R+ into the upper left connector, board GND and Q2's
+  source wire into the upper right, Q2's drain wire to the resistor's other tag. Silicone-insulated
+  wire for the two that go to the resistor.
+* **Motor.** Join the phase wires to the controller's leads in the space below it and plug the
+  Hall cable into the controller. One clamp takes the motor cable, the other a thinner cable
+  (Hall wires if they are separate, or USB).
+* The controller's own power button stays inside, switched on. The emergency stop in the mains
+  cord is the switch.
+
+Then the lower half of the cover and the upper, four M4 x 55 each. (M4 x 60 also do: they come
+5 mm through the plate near its edges, which is clear of the upright on a rack and inside the gap
+the spacers leave on a wall.) For the USB socket or the Hall plug only the lower half has to come
+off.
+
+### On a rack
+
+![The motor low on an upright and the enclosure above it](docs/preview_machine.png)
+
+The same clamp as the motor's: a back bar behind the upright at each ear of the plate and two M10
+bolts beside the tube (two more `rack_back_bar` from another 250 mm of the flat bar, two more pads,
+four more M10 x 110, and `jig_bar` marks the holes). The plate goes straight onto the steel, with
+no pad under it, because the upright carries heat away; pads go under the back bars only. The
+upright ends up behind the controller, and the box hangs off to the right of it as you face the
+cover.
+
+* Put it on a face of the upright that the cord does not pass, the one opposite the motor for
+  instance, with 150 mm of bare upright between it and the motor's clamp so that the cables can
+  curve away.
+* Tighten the four bolts evenly to 8 N m and no more. They hold a box of about 4 kg, and the ears
+  are aluminium: at 8 N m the bending stress in an ear is about 115 MPa.
+* `[rack]` in `params.toml` is shared with the motor's clamp. For a 2" upright the clamp holes move
+  closer together and the holes for wall screws move outside them.
+
+### On a wall
+
+Four No. 10 x 2" wood screws through the 5.5 mm holes in the ears and through the printed 12 mm
+spacers, into a stud or a solid board: upright, cables down. The spacers let air reach the back
+of the plate, which is most of its cooling there. Mounting holes and screws are outside the cover,
+so the box goes up and comes down fully assembled.
+
+### Heat
+
+These are hand estimates in `cablemech/enclosure.py` (still air, a bare plate), not measurements,
+and the powers are guesses at how the machine is used.
+
+| | On a wall | On a rack |
+|---|---|---|
+| Heat the plate sheds per kelvin above the room | 0.5 W | 1.2 W |
+| Ordinary session: 15 W into the plate on average for 45 min | about 20 K warmer | about 12 K |
+| Every set fast and near 250 lbf: 45 W on average | about 60 K: the thermostat trips | about 35 K |
+
+The plate weighs 1.3 kg; one hard set (8 kJ) warms all of it by 7 K. If the thermostat trips, mains
+goes off and the cord goes slack, as with the emergency stop: wait, and for that kind of training
+put the box on steel or blow a fan at the plate.
+
+Two things to know. Mean Well asks for 10 to 15 cm between the supply and an adjacent source of
+heat; here the brake resistor is 26 mm above the supply's end, behind a partition and with its own
+slots, on the grounds that it averages a few watts and the supply runs far below its rating most
+of the time. And the supply's derating curve is drawn for the supply lying flat, while here its
+base is vertical. If either bothers you, `enclosure.thermostat_strip` moves the resistor up, at
+the price of a longer plate and cover.
+
 ## What is checked, and what is not
 
 `make mech` fails if any of these does: the drum, spacers, plate and nut fit on the axle; every part
 is one valid solid; the printed parts need no supports and fit the bed; holes are far enough from
-edges; nothing overlaps anything else in either assembly, stand-ins for the motor and the hardware
-included; the DXF files read back at the right size; and every load in `report.md` is inside its
-limit.
+edges; nothing overlaps anything else in any assembly, stand-ins for the motor, the electronics and
+the hardware included; the DXF files read back at the right size; and every load in `report.md` is
+inside its limit. For the enclosure it also checks that the controller as set fits its bay and the
+cover's height, that the screws into the supply go no deeper than its data sheet allows, that the
+brake resistor has its 10 mm of air to any plastic, that no screw comes through the plate where it
+lies on the upright, that the cables pass between the mounting screws, and that the ordinary
+session in the table above stays under 25 K.
 
 Not checked, and yours to judge:
 
@@ -267,6 +454,13 @@ Not checked, and yours to judge:
 * The wood under the feet, the rack's paint under the pads, and whether your rack stays put when
   250 lbf pulls on one upright.
 * Fatigue of anything. The numbers are static, with allowances.
+* The enclosure's bought parts. Their sizes are from data sheets and listings, but where the
+  controller's sockets and fins are, the shape of the thermostat's bracket, which holes of a given
+  perfboard are plated, and which way the supply's fan blows are not in any of them. Lay the real
+  parts on the plate's drawing before you order it.
+* The enclosure's temperatures (the table above is arithmetic), and its fitness as a box for mains
+  wiring. It keeps fingers and dust off, earths the metal and relieves the cables, but it is
+  home-made and has been tested against no standard.
 
 ## Files
 
@@ -279,18 +473,20 @@ cablemech/drum.py        the drum
 cablemech/cradle.py      side plate and foot
 cablemech/rack.py        rails, back bars and pads of the rack clamp
 cablemech/jigs.py        printed marking jigs and the slot gauge
-cablemech/standins.py    simple shapes for the bought parts (motor, adapter, screws, cord, floor, upright)
-cablemech/assembly.py    everything in place, on the floor and on a rack
+cablemech/enclosure.py   the electronics enclosure: where everything is, plate, cover, tray, joint block, heat estimate
+cablemech/electronics.py simple shapes for what goes in it (supply, controller, resistor, board, cables, wires)
+cablemech/standins.py    simple shapes for the other bought parts (motor, adapter, screws, cord, floor, upright)
+cablemech/assembly.py    everything in place: on the floor, on a rack, the enclosure, and both on one upright
 cablemech/verify.py      the checks
-cablemech/drawings.py    DXF and SVG outlines of the flat steel parts
+cablemech/drawings.py    DXF and SVG outlines of the flat steel and aluminium parts
 cablemech/plates.py      print plates (3MF)
 cablemech/pictures.py    the pictures
-cablemech/bom.py         screws and steel to buy
+cablemech/bom.py         screws, steel and aluminium to buy
 cablemech/build.py       the command line: python -m cablemech.build [--set section.key=value] [--no-previews]
 docs/                    pictures for this page (copies of out/preview_*.png)
 out/                     generated, not in git
 ```
 
 `make mech` installs the CAD tools into `.venv` the first time (no KiCad needed) and takes about
-five minutes, four of them for the pictures (`make mech ARGS=--no-previews` skips them).
-`.venv/bin/python -m pytest tests/test_mech.py` runs the tests.
+six minutes, five of them for the pictures (`make mech ARGS=--no-previews` skips them).
+`.venv/bin/python -m pytest tests/test_mech.py tests/test_enclosure.py` runs the tests.

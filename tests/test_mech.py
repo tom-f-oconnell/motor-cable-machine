@@ -315,7 +315,11 @@ def test_build_writes_everything(cad, root, tmp_path):
     assert status == 0
     for name in ("drum.step", "drum.stl", "steel/side_plate.dxf", "steel/side_plate.step", "steel/foot.step", "steel/rack_rail.dxf",
                  "steel/rack_back_bar.dxf", "print/jig_plate.stl", "print/jigs.3mf", "print/rack_pads.3mf", "assembly_floor.step",
-                 "assembly_rack.step", "report.md"):
+                 "assembly_rack.step", "report.md",
+                 "aluminium/enclosure_plate.dxf", "aluminium/enclosure_plate.svg", "aluminium/enclosure_plate.step", "aluminium/controller_bar.dxf",
+                 "print/cover_lower.stl", "print/cover_upper.stl", "print/board_tray.stl", "print/joint_block.stl", "print/wall_spacer.stl",
+                 "print/cover_lower.3mf", "print/cover_upper.3mf", "print/enclosure_parts.3mf", "assembly_enclosure.step"):
         assert (out / name).stat().st_size > 500, name
     report = (out / "report.md").read_text()
     assert "FAIL" not in report and "passed" in report
+    assert "## Electronics enclosure" in report and "### Holes in the plate" in report and "| cover | 8 | M4 tapped |" in report

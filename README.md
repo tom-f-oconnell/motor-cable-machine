@@ -76,6 +76,7 @@ seller's page), so check each connector against the label on the unit.
 | 5 | Emergency stop | [Dayton 32W275 stop station, 1 NC, twist to release](https://www.zoro.com/dayton-push-button-cntrol-station-1nc-stop-22mm-32w275/i/G5209461) | $40 | Contacts 10 A at 600 VAC. Any boxed mushroom switch with a mains-rated normally-closed contact will do, and generic ones cost less |
 | 6 | Larger brake resistor (optional) | [ARCOL HS100 2R F, 2 Ω 100 W](https://www.digikey.com/en/products/detail/ohmite/HS100-2R-F/5307096) | $13 | Only if the included resistor runs too hot: see [Brake resistor](#brake-resistor) |
 | 7 | Wiring | Mains cord, 12 AWG silicone wire, ring or fork terminals, 5.5 mm bullet connectors or solder splices for the phases, heat-shrink, a 10 kΩ resistor | about $25 | Generic parts, no specific listing checked |
+| 8 | Enclosure | A 242 × 430 mm plate of 3/16" aluminium, a printed cover (about 500 g of filament), screws, cable clamps | not priced | Holds items 2 and 3 and the home-built clamp: see [Enclosure, and where it goes](#enclosure-and-where-it-goes). Its hardware list is in `mech/out/report.md` |
 
 Items 2 and 4 are what replace the board: $187. With the motor, supply and stop switch the
 electrical parts come to about $415.
@@ -123,7 +124,8 @@ bus voltage until the supply's over-voltage protection latches it off.
    switch's normally-closed contact in the line conductor. With the 12 A limit set below, the
    supply stays near its 600 W rating, which is about 6 A from 115 V (estimated at 90 %
    efficiency). The supply's terminals are exposed: fit its terminal cover or box it, and earth
-   the metal frame.
+   the metal frame (the [enclosure](#enclosure-and-where-it-goes) does both). The supply has an
+   input voltage switch, 115 or 230 V: set it for your mains before the first power-up.
 2. **Supply to clamp to controller.** 12 AWG, each run under 0.5 m. Supply V+ and V− to the clamp's
    IN+ and IN−, the clamp's OUT+ and OUT− to the controller's red and black leads. The controller
    must be on the OUT side: the clamp can only protect what is downstream of its diode. Check
@@ -156,6 +158,26 @@ resistance uses all of it.
 
 The clamp holds the bus within about 2.5 V of the supply voltage, so near 50.5 V with the supply
 at 48 V. Leave the supply's trim at 48 V: the clamp's limit is 58 V.
+
+### Enclosure, and where it goes
+
+![The electronics on their plate, cover off](mech/docs/preview_enclosure.png)
+
+Keep the supply, the controller, the clamp and the brake resistor off the floor, also when the
+motor is on it or in it. The supply is a fan-cooled component with a perforated case and mains on
+open terminals, made to be built into something, and the brake resistor needs air to get rid of
+its heat. [mech/README.md](mech/README.md#electronics-enclosure) has a box for all of them: a
+242 × 430 mm aluminium plate that everything bolts to, which is also the heat sink and the earth,
+under a printed cover in two halves. It hangs upright with the cables entering at the bottom, on a
+rack upright (the same back bars and bolts as the motor's clamp) or on a wall beside the machine.
+Only the motor's cable goes down to the floor.
+
+It is laid out for the Flipsky 75100 Pro V2.0 or the plain 75100, the LRS-600N2-48, and the
+[home-built clamp](#building-the-clamp-yourself): the perfboard in a tray, the bridge and the
+brake resistor on the plate, the thermostat beside the resistor, the four lever connectors in a
+holder. The ODrive clamp would need its own holes where the tray is; I have not measured one.
+`make mech` writes the enclosure's files along with the drum's. Like the rest, it has not been
+built.
 
 ### First power-up and settings
 
@@ -288,9 +310,9 @@ table, before shipping. Bought assembled, the ODrive clamp is $89 with its resis
    a 14 AWG wire soldered to Q2's drain leg, Q2's source leg, a 14 AWG wire to the ground joint.
    D4 goes straight from the drain leg to the bus wire. Everything else on the board carries
    milliamps.
-3. The bridge rectifier is not on the board. Bolt it to the frame (its case is insulated). Supply
-   positive goes to one AC tab with a short jumper to the other, the "+" tab is the bus, the "−"
-   tab stays empty.
+3. The bridge rectifier is not on the board. Bolt it to the frame or to the enclosure's plate (its
+   case is insulated). Supply positive goes to one AC tab with a short jumper to the other, the
+   "+" tab is the bus, the "−" tab stays empty.
 4. Join with lever connectors, two linked by a short wire for each joint: the bus (bridge "+",
    controller red, resistor R+, board VBUS) and ground (supply negative, controller black, Q2's
    source wire, board GND).
@@ -301,9 +323,12 @@ table, before shipping. Bought assembled, the ODrive clamp is $89 with its resis
    pins differently, which is why the wiring list names them by function.
 7. R104, R105 and R106 set the threshold. Use 1 % parts and measure them if you can.
 8. Clip the thermostat's wires into the mains line conductor in series with the emergency stop,
-   and bolt the thermostat to the brake resistor. If the FET ever fails shorted, the resistor sits
-   across the supply at 700 W; the thermostat then removes mains. Fit it with the JLCPCB variant
-   too: that board's own thermostat input cannot help with a shorted FET.
+   and bolt the thermostat to the same metal as the brake resistor, right beside it, with thermal
+   compound (the enclosure's plate has two holes for it 3 mm from the resistor). If the FET ever
+   fails shorted, the resistor sits across the supply at 700 W, which is about 115 % of the supply's
+   rating: the supply should then shut down by itself within seconds, and the thermostat removes
+   mains if it does not. Fit it with the JLCPCB variant too: that board's own thermostat input
+   cannot help with a shorted FET.
 
 Checks before the controller is connected, with the brake resistor disconnected and the supply at
 48 V: the 12 V rail reads 11.5–12.8 V; U4's cathode reads 2.5 V; U2 pin 3 reads about 2.05 V
@@ -399,7 +424,7 @@ make fab             # hw/out/fab: gerbers, BOM and placement file for JLCPCB
 make check-stock     # compare the BOM with JLCPCB's stock and prices (needs network)
 make clamp           # regeneration clamp for a ready-made VESC: schematics, BOMs, wiring list
 make check-stock-clamp   # stock and prices for both clamp variants (UNITS=5 by default)
-make mech            # drum and motor mounts into mech/out/ (needs only Python: installs its CAD tools into .venv)
+make mech            # drum, motor mounts and electronics enclosure into mech/out/ (needs only Python: installs its CAD tools into .venv)
 make test            # the test suite (make test-fast skips the tests that start KiCad)
 ```
 
@@ -434,7 +459,10 @@ Checked by `make test` and `make board`:
 * `make mech` checks the drum and the mounts: the drum, spacers, plate and nut fit on the axle as
   it is described in `mech/params.toml`; no two parts overlap, on the floor or on a rack; the
   printed parts need no supports; the DXF outlines read back at the right size; and each load in
-  `mech/out/report.md` is inside its limit by hand calculation.
+  `mech/out/report.md` is inside its limit by hand calculation. For the enclosure it checks that
+  the controller, the supply, the board and the brake resistor fit under the cover with the
+  clearances they need, that the screws into the supply stay within the 3 mm its data sheet
+  allows, and that nothing in it overlaps anything else.
 
 Not verified, in order of risk:
 
@@ -461,6 +489,10 @@ Not verified, in order of risk:
    from sellers' listings, and how much cord the drum can hold depends on one of them (how far the
    axle sticks out). The load figures are hand formulas with no test behind them.
    [mech/README.md](mech/README.md) lists what to measure and what remains to judge.
+8. **The enclosure is CAD only too.** The sizes of the supply, the brake resistor and the
+   controller's case are from data sheets and listings; where the controller's sockets are, and
+   how warm the plate gets, are estimates. It is a home-made box for mains wiring, tested against
+   no standard.
 
 ## Bring-up order (cmdrive board)
 
@@ -480,11 +512,12 @@ For a ready-made controller use [First power-up and settings](#first-power-up-an
 ## Mechanics
 
 `mech/` holds CAD for the drum, the motor cradle, its two bases (a wooden floor and a squat-rack
-upright), printed jigs for making the steel parts by hand, and a load check. `make mech` writes STEP,
-STL and DXF files, pictures and a report to `mech/out/`; [mech/README.md](mech/README.md) has the
-materials, where to have parts made, and the making and mounting steps. None of it has been built,
-and the motor's dimensions in `mech/params.toml` are from listings of similar motors: measure yours
-before ordering anything.
+upright), printed jigs for making the steel parts by hand, an
+[enclosure for the electronics](#enclosure-and-where-it-goes), and a load check. `make mech` writes
+STEP, STL and DXF files, pictures and a report to `mech/out/`; [mech/README.md](mech/README.md) has
+the materials, where to have parts made, and the making and mounting steps. None of it has been
+built, and the motor's dimensions in `mech/params.toml` are from listings of similar motors: measure
+yours before ordering anything.
 
 ![The motor cradle on a wooden floor](mech/docs/preview_floor.png)
 
@@ -516,6 +549,8 @@ before ordering anything.
   The feet are screwed to a wooden floor (the platform you stand on, so the pull is closed through
   your own weight) or bolted to two rails that clamp round a rack upright without using its holes.
   The cord must leave the drum along the base, on the side of the drum nearest to it.
+* **Electronics.** In their own box on an aluminium plate, upright on a rack upright or a wall,
+  not on the floor: see [Enclosure, and where it goes](#enclosure-and-where-it-goes).
 * **Encoder, when you add it.** A 60-tooth GT2 pulley bolted to the hub's disc-brake mount, which
   the drum leaves free, a second one on a small shaft with a 6 mm diametric magnet in its end, 1:1,
   sensor board facing the magnet. One-to-one keeps the angle absolute; VESC's encoder detection
@@ -549,7 +584,7 @@ hw/lib/                    symbols and footprints (JLCPCB/EasyEDA conversions, a
 hw/out/                    generated: schematic PDF, KiCad project, fabrication files
 firmware/vesc/             VESC hardware target for the board
 firmware/lisp/cable.lisp   constant-force script (starting point)
-mech/cablemech/            drum, motor cradle, floor and rack mounts, jigs, load check (build123d)
+mech/cablemech/            drum, motor cradle, floor and rack mounts, jigs, load check, electronics enclosure (build123d)
 mech/params.toml           their dimensions: the motor's go here once measured
 mech/docs/                 pictures of them
 tests/                     pytest suite

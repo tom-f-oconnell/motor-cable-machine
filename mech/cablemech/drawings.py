@@ -1,10 +1,13 @@
-"""Outlines of the flat steel parts, for a laser or waterjet cutter: DXF and SVG, full size, in millimetres.
+"""Outlines of the flat parts, for a laser or waterjet cutter: DXF and SVG, full size, in millimetres.
 
 Each drawing has the part's lower left corner at (0, 0) and holds nothing but lines to cut along:
 the outline and the holes, as true lines, arcs and circles.  Holes are drawn at their nominal size.
-The tapped keeper hole of the side plate is drawn as its 5 mm tap drill.
+Holes that get a thread are drawn as their tap drill: the keeper hole of the side plate (5 mm for
+M6), and in the enclosure's plate 2.5 mm for M3, 3.3 mm for M4 and 4.2 mm for M5.
 
-The same outlines are what the printed jigs mark when the parts are made by hand.
+The steel outlines are what the printed jigs mark when the parts are made by hand.  The two
+aluminium parts of the enclosure are kept apart (``kind="aluminium"``): another material, and
+usually another order.
 """
 
 from __future__ import annotations
@@ -15,7 +18,7 @@ from build123d import Circle, ExportDXF, ExportSVG, Pos, Rectangle, Unit
 from build123d.exporters import ColorIndex
 from cad_build.flat import Flat
 
-from . import cradle, layout as LY, rack
+from . import cradle, enclosure, layout as LY, rack
 from .params import Params
 
 
@@ -27,8 +30,15 @@ def flat_sketch(f: Flat):
     return sk
 
 
-def sketches(p: Params) -> dict:
-    """name -> (sketch, thickness, what it is cut from, how many)."""
+def sketches(p: Params, kind: str = "steel") -> dict:
+    """name -> (sketch, thickness, what it is cut from, how many), for the steel or the aluminium parts."""
+    if kind == "aluminium":
+        t = p.enclosure.plate_thickness
+        stock = f"{t:g} mm ({t / 25.4:.3g} in) aluminium 6061"
+        return {
+            "enclosure_plate": (flat_sketch(enclosure.plate(p)), t, stock, 1),
+            "controller_bar": (flat_sketch(enclosure.bar(p)), t, stock, 1),
+        }
     k = p.cradle
     t = k.plate_thickness
     stock = f"{t:g} mm ({t / 25.4:.3g} in) mild steel, A36 or 1018"
@@ -39,10 +49,10 @@ def sketches(p: Params) -> dict:
     }
 
 
-def write(p: Params, folder: Path) -> list[Path]:
+def write(p: Params, folder: Path, kind: str = "steel") -> list[Path]:
     folder.mkdir(parents=True, exist_ok=True)
     made = []
-    for name, (sk, _, _, _) in sketches(p).items():
+    for name, (sk, _, _, _) in sketches(p, kind).items():
         dxf = ExportDXF(unit=Unit.MM)
         dxf.add_layer("cut", color=ColorIndex.RED)
         dxf.add_shape(sk, layer="cut")

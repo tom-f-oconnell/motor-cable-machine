@@ -94,10 +94,11 @@ router is home-made and why the firmware is uncompiled. Do not work around this;
    `model/sizing.py`; several README numbers follow from them.
 4. **LispBM script** (`firmware/lisp/cable.lisp`) is untested and has no load-cell reading, no
    homing, and no supply peak-power management.
-5. **Mechanical parts** now have CAD in `mech/` (drum, motor cradle, floor and rack mounts, jigs;
-   see "Mechanics, added 2026-12-25" below). Nothing is built, and the motor dimensions in
-   `mech/params.toml` are listing values, not measurements: the owner has to measure the motor
-   before the drum is ordered. No guide pulley or encoder parts are designed.
+5. **Mechanical parts** now have CAD in `mech/` (drum, motor cradle, floor and rack mounts, jigs,
+   and an enclosure for the electronics; see "Mechanics" and "Enclosure" below). Nothing is built,
+   and the motor dimensions in `mech/params.toml` are listing values, not measurements: the owner
+   has to measure the motor before the drum is ordered. No guide pulley or encoder parts are
+   designed.
 6. **JLCPCB placement rotations** have not been checked in JLCPCB's preview.
 7. Not designed: a phone app page (VESC Tool Qml), a gearbox/belt variant for a smaller motor.
 
@@ -133,7 +134,38 @@ router is home-made and why the firmware is uncompiled. Do not work around this;
 - **Not done:** guide pulley and its mount, encoder pulley, a cover or guard round the drum, a
   bent-and-cut one-piece side support for a laser service, quotes for any of it. The adapter's
   hole thread is listed by its seller as "M5x0.6", taken here to mean M5 x 0.8.
-- The full build takes about five minutes, most of it pictures (`ARGS=--no-previews` skips them).
+- `ARGS=--no-previews` skips the pictures, which are most of the build's time.
+
+## Enclosure, added 2026-12-25
+
+For the ready-made-controller route: `mech/cablemech/enclosure.py` (layout, plate, cover, tray,
+joint block, heat estimate) and `electronics.py` (stand-ins for the bought parts and a few wires).
+User's guide: "Electronics enclosure" in `mech/README.md`; tests in `tests/test_enclosure.py`.
+
+- **Frame:** x across from the inside of the cover's left wall, y up from the inside of its bottom
+  wall, z out of the plate (front face z = 0). `plan()` works out every position once.
+- **Why a plate and a printed cover.** The controller, the brake resistor and the bridge all need
+  a heat sink and none has one; the supply needs boxing. One 3/16" aluminium plate does both and
+  is the earth; the cover is plastic so that it can be printed in two halves on a 250 mm bed.
+- **Why this way up.** From the data sheet's drawing, with the supply's terminals at the bottom
+  and the fan to the front, AC line is on the right and +V towards the middle. That puts mains in
+  the bottom right corner and all cable entries in the bottom wall. Mirroring the layout would put
+  the mains terminals in the middle of the box.
+- **Rack mounting** reuses the motor clamp's back bars and bolts (`[rack]` is shared). The plate
+  lies on the steel so the upright cools it, so no fastener may stick out of its back there:
+  the bar over the controller is on studs, and screw lengths are in `holes()` and checked.
+- **Choices that are estimates:** `heat()` (free-convection coefficients, and 15 W and 45 W as the
+  average powers of an ordinary and a hard session), `controller.bar_from_end` (from product
+  photographs), the thermostat's bracket (23.8 mm hole pitch from Cantherm's sheet, the rest a
+  likeness), the resistor's hole pattern (35 x 37 mm, taken to be 35 along its length).
+- **Known compromises:** the brake resistor is 26 mm from the supply's end, inside Mean Well's
+  10 to 15 cm guidance for heat sources (partition and separate slots instead); the supply's
+  derating curve is for horizontal mounting; the supply's fan direction is not in its data sheet,
+  so the cover has both a grille over the fan and slots beside the supply.
+- **Not done:** a board layout for the `smd` clamp (it should take the perfboard's 50 x 70 mm
+  outline so that the same tray holds it), a place for the ODrive clamp, a mount for the
+  emergency stop, a variant without the supply, quotes for the plate.
+- The full build now takes about six minutes, most of it pictures.
 
 ## Adapting to a different motor or force
 

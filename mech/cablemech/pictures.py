@@ -11,9 +11,12 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
+from build123d import Pos
+
 from . import assembly as A
 from . import cradle, render
 from . import drum as D
+from . import enclosure as E
 from . import layout as LY
 from .params import Params
 
@@ -146,6 +149,105 @@ def jigs(p: Params, out: Path) -> Path:
     ], ["each jig lifted off the piece it marks: side plate, foot, back bar (or rail), and the slot gauge", "from above"], columns=1)
 
 
+# ----------------------------------------------------------------------
+# electronics enclosure
+ENCLOSURE_VIEW = (0.55, 0.5, -1.0)      # from the front, a little from the left and from above
+FACING = {"up": (0, 1, 0)}              # the enclosure's frame has y up
+
+
+def enclosure(p: Params, out: Path) -> Path:
+    """The enclosure with its cover off, clamped to an upright."""
+    P, s, c, r = E.plan(p), p.supply, p.controller, p.resistor
+    _, _, y0, y1 = E.plate_box(p)
+    lo, _ = E.ear_y(p)
+    em = render.meshes(A.enclosure_rack_group(p, cover=False))
+    shot = render.Shot([em], view_dir=ENCLOSURE_VIEW, size=(1500, 1250), top=70, side=345, **FACING)
+    return render.save(shot.draw(em, "Electronics on their plate, cover off", "", [
+        ("clamp board in its tray", (P.lane_mid - 10, P.tray_mid, P.board_z + 20)),
+        ("joint block: four lever\nconnectors under a cap", (P.lane_mid - 10, P.block_mid, 15)),
+        ("controller on a thermal pad,\nunder a bar on two studs", (P.lane_mid - P.stud_dx, P.bar_y, c.height + 5)),
+        ("motor leads go down,\npower leads up", (P.lane_mid - 14, P.ctrl_y0 - 8, c.height / 2)),
+        ("motor cable, and a thinner\none for the Hall sensors", (P.motor_x, y0 - 25, 6)),
+        ("plate: 3/16 in aluminium,\nheat sink and earth", (P.inner_w - 25, y1 - 8, 0)),
+        ("brake resistor, with its thermostat\nbelow it on the plate", (P.res_x + 15, P.res_y, r.height)),
+        ("mains supply: fan to the front,\nterminals at the bottom", (P.psu_mid + 25, P.psu_y0 + 140, s.height)),
+        ("wires run up this channel", ((P.lane_x1 + P.psu_x0) / 2, P.psu_y0 + 70, 12)),
+        ("bridge used as the\nclamp's input diode", (P.bridge_x, P.bridge_y, E.BRIDGE[1])),
+        ("earth screw", (P.earth_x, P.earth_y, 5)),
+        ("mains cord, by way of\nthe emergency stop", (P.mains_x, y0 - 25, 5)),
+        ("two bolts beside the upright\nand a back bar, at each end", (P.tube_x + P.clamp_dx, lo, 6)),
+    ]), out / "preview_enclosure.png")
+
+
+def enclosure_cover(p: Params, out: Path) -> Path:
+    """Closed, on a rack and on a wall, and the two halves of the cover as they print."""
+    e = p.enclosure
+    closed = render.meshes(A.enclosure_rack_group(p, wires=False))
+    walled = render.meshes(A.enclosure_wall_group(p, wires=False))
+    lower, upper = A.part(p, "cover_lower"), A.part(p, "cover_upper")
+    gap = lower.bounding_box().size.X + 25.0
+    halves = [render.mesh_of(lower, render.PALETTE["print"], 0.1, 0.35), render.mesh_of(Pos(gap, 0, 0) * upper, render.PALETTE["print"], 0.1, 0.35)]
+    x0, x1, y0, y1 = E.plate_box(p)
+    plate = render.Extent((x0, y0, -e.plate_thickness), (x1, y1, 0.0), axes="xy", label="plate")
+    deep = render.Extent((x0, y0, -e.plate_thickness), (x1, y1, e.height + e.front), axes="z", label="plate and cover")
+    size = (820, 900)
+    return _sheet(out, "preview_enclosure_cover.png", [
+        render.render(closed, view_dir=ENCLOSURE_VIEW, size=size, **FACING),
+        render.render(closed, view_dir=(0.0, 0.0, -1.0), size=size, dimensions=[plate], **FACING),
+        render.render(walled, view_dir=(-1.0, 0.0, -0.001), size=size, dimensions=[deep], **FACING),
+        render.render(halves, view_dir=(0.5, 0.8, -1.0), size=size),
+    ], ["cover on, clamped to a rack upright", "square on: slots over the controller, the supply and the brake resistor, a grille over the fan",
+        "on a wall, from the side: four wood screws through spacers", "the two halves as they print, front down, no support"])
+
+
+def enclosure_plate(p: Params, out: Path) -> Path:
+    """The plate square on, with what each group of holes is for."""
+    pl = E.plate(p)
+    pm = [render.mesh_of(pl.solid(), render.PALETTE["alu"], 0.05, 0.3)]
+    first = {}
+    for h in E.holes(p):
+        key = h.what.split(",")[0]
+        first.setdefault(key, []).append(h)
+    text = {
+        "cover": "cover", "supply": "supply, from behind", "controller bar": "studs for the\ncontroller's bar", "brake resistor": "brake resistor",
+        "thermostat": "thermostat", "bridge": "bridge", "board tray": "board tray", "joint block": "joint block", "cable clamp": "cable clamps",
+        "earth": "earth", "rack clamp": "rack clamp", "wall": "wall screws",
+    }
+    marks = []
+    for key, hs in first.items():
+        # point at the hole of the group that is furthest from the middle, so the lines stay short
+        mid = (pl.x0 + pl.x1) / 2
+        h = max(hs, key=lambda q: abs(q.x - mid))
+        marks.append((f"{len(hs)} x {h.label}: {text[key]}" if len(hs) > 1 else f"{h.label}: {text[key]}", (h.x, h.y, 0.0)))
+    shot = render.Shot([pm], view_dir=(0.0, 0.0, -1.0), size=(1500, 1500), top=70, side=400, **FACING)
+    w, d = pl.size
+    return render.save(shot.draw(pm, f"The plate: {w:g} x {d:g} mm, {len(pl.holes)} holes", "", marks), out / "preview_enclosure_plate.png")
+
+
+def machine(p: Params, out: Path) -> Path:
+    """Where the enclosure goes: on the upright, above the motor, on the face away from the cord."""
+    L, k, r = LY.layout(p), p.cradle, p.rack
+    mm = render.meshes(A.machine_group(p), 0.2, 0.45)
+    P = E.plan(p)
+    _, _, y0, y1 = E.plate_box(p)
+    face = k.plate_thickness + r.pad_thickness + r.tube_depth + p.enclosure.plate_thickness
+    lift = A.machine_lift(p)
+
+    def at(x, y, z):       # a point of the enclosure's frame, in the picture's
+        return (face + z, r.offset - P.tube_x + x, lift + y)
+
+    h = p.enclosure.height + p.enclosure.front
+    shot = render.Shot([mm], view_dir=(-0.45, -1.0, -0.3), size=(1500, 1300), top=70, side=345)
+    return render.save(shot.draw(mm, "Motor low on an upright, electronics above it", "", [
+        ("enclosure on the face of the\nupright away from the cord", at(P.psu_mid, P.inner_l - 60, h)),
+        ("fan grille: keep it clear", at(P.fan_x, P.fan_y, h)),
+        ("cables enter at the bottom;\nleave them room to curve away", at(P.mains_x, y0 - 40, 5)),
+        ("motor and drum", (-L.axle_height, L.y_drum1 + 5, 20)),
+        ("back bar of the motor's clamp", (face - 8, r.offset + 30, -k.base_bolt_x_outer)),
+        ("the same back bars and bolts\nhold the enclosure", at(P.tube_x - P.clamp_dx, y1 - 15, 4)),
+    ]), out / "preview_machine.png")
+
+
 PICTURES = {
     "preview_drum.png": drum,
     "preview_floor.png": floor,
@@ -155,6 +257,10 @@ PICTURES = {
     "preview_rack_views.png": rack_views,
     "preview_steel.png": steel,
     "preview_jigs.png": jigs,
+    "preview_enclosure.png": enclosure,
+    "preview_enclosure_cover.png": enclosure_cover,
+    "preview_enclosure_plate.png": enclosure_plate,
+    "preview_machine.png": machine,
 }
 
 

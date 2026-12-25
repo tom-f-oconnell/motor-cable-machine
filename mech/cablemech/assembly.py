@@ -4,6 +4,11 @@ Nothing here changes a part; it only places the parts, and stand-ins for what is
 they sit in use.  ``floor_group`` is the cradle screwed to a wooden floor; ``rack_group`` is the
 same cradle on the rails of the rack clamp, in the same frame (x up the upright, z away from it);
 ``upright_pose`` turns that so the upright stands.
+
+``enclosure_group`` is the electronics on their plate under the cover, in the enclosure's own
+frame (x across, y up, z out of the plate); ``enclosure_rack_group`` and ``enclosure_wall_group``
+add what it hangs on.  ``machine_group`` is the motor low on an upright with the enclosure above
+it on the opposite face.
 """
 
 from __future__ import annotations
@@ -12,9 +17,12 @@ import math
 from dataclasses import dataclass
 
 from build123d import Plane, Pos, Rot, mirror
+from cad_build.geom import box, reframe
 
 from . import cradle, jigs, rack, standins as S
 from . import drum as D
+from . import electronics as X
+from . import enclosure as E
 from . import layout as LY
 from .params import Params
 
@@ -27,11 +35,18 @@ class Placed:
     made: bool = True      # False for bought parts and stand-ins
 
 
-#: Parts that are made, and how many of each.
+#: Parts that are made, and how many of each.  (An enclosure on a rack takes two more back bars
+#: and two more pads; bom.py counts those.)
 QUANTITY = {"drum": 1, "side_plate": 2, "foot": 2, "rack_rail": 2, "rack_back_bar": 2, "rack_pad": 4,
-            "jig_plate": 1, "jig_foot": 1, "jig_bar": 1, "gauge_slot": 1}
-PRINTED = ("rack_pad", "jig_plate", "jig_foot", "jig_bar", "gauge_slot")
+            "jig_plate": 1, "jig_foot": 1, "jig_bar": 1, "gauge_slot": 1,
+            "enclosure_plate": 1, "controller_bar": 1, "cover_lower": 1, "cover_upper": 1,
+            "board_tray": 1, "joint_block": 1, "joint_cap": 1, "wall_spacer": 4}
+PRINTED = ("rack_pad", "jig_plate", "jig_foot", "jig_bar", "gauge_slot",
+           "cover_lower", "cover_upper", "board_tray", "joint_block", "joint_cap", "wall_spacer")
 STEEL = ("side_plate", "foot", "rack_rail", "rack_back_bar")
+ALUMINIUM = ("enclosure_plate", "controller_bar")
+#: Parts of the electronics enclosure (the rest belong to the drum and the motor's mounts).
+ENCLOSURE = ALUMINIUM + ("cover_lower", "cover_upper", "board_tray", "joint_block", "joint_cap", "wall_spacer")
 
 
 def part(p: Params, name: str):
@@ -50,6 +65,19 @@ def part(p: Params, name: str):
         return Pos(-(r.x0 + r.x1) / 2, -r.y0, -r.z) * r.solid()
     if name == "rack_pad":
         return rack.pad(p)
+    if name in ("enclosure_plate", "controller_bar"):
+        r = E.plate(p) if name == "enclosure_plate" else E.bar(p)
+        return Pos(-r.x0, -r.y0, -r.z) * r.solid()
+    if name in ("cover_lower", "cover_upper"):
+        return E.cover_print(p, name.split("_")[1])
+    if name == "board_tray":
+        return E.tray(p)
+    if name == "joint_block":
+        return E.joint_block()
+    if name == "joint_cap":
+        return E.joint_cap()
+    if name == "wall_spacer":
+        return E.spacer(p)
     return jigs.JIGS[name](p)
 
 
@@ -181,3 +209,103 @@ def jig_group(p: Params) -> list[Placed]:
 
     out.append(Placed("gauge_slot", Pos(x1 + 45.0, 30.0, 0) * jigs.gauge_slot(p), "print"))
     return out
+
+
+# ----------------------------------------------------------------------
+# electronics enclosure
+def enclosure_group(p: Params, cover: bool = True, wires: bool = True) -> list[Placed]:
+    """The plate with everything on it, in the enclosure's frame."""
+    out = [
+        Placed("enclosure_plate", E.plate(p).solid(), "alu"),
+        Placed("supply", X.supply(p), "supply", False),
+        Placed("thermal_pad", X.pad(p), "pad", False),
+        Placed("controller", X.controller(p), "controller", False),
+        Placed("controller_bar", E.bar(p).solid(), "alu"),
+        Placed("brake_resistor", X.resistor(p), "resistor", False),
+        Placed("thermostat", X.thermostat(p), "screw", False),
+        Placed("bridge", X.bridge(p), "controller", False),
+        Placed("board_tray", X.tray(p), "print"),
+        Placed("clamp_board", X.board(p), "board", False),
+        Placed("joint_block", X.joint_block(p), "print"),
+        Placed("joint_cap", X.joint_cap(p), "print"),
+        Placed("earth_screw", X.earth(p), "screw", False),
+    ]
+    out += [Placed(f"stud_{i + 1}", s, "screw", False) for i, s in enumerate(X.studs(p))]
+    out += [Placed(f"tray_screw_{i + 1}", s, "screw", False) for i, s in enumerate(X.tray_screws(p))]
+    out += [Placed(f"connector_{i + 1}", s, "connector", False) for i, s in enumerate(X.connectors(p))]
+    out += [Placed(f"supply_screw_{i + 1}", s, "screw", False) for i, s in enumerate(X.supply_screws(p))]
+    names = [c[0] for c in E.cables(p)]
+    out += [Placed(f"cable_clamp_{n}", s, "connector", False) for n, s in zip(names, X.cable_clamps(p))]
+    out += [Placed(f"cable_{n}", s, "cable", False) for n, s in zip(names, X.cable_stubs(p))]
+    if wires:
+        out += [Placed(name, shape, colour, False) for name, shape, colour in X.wires(p)]
+    if cover:
+        for half in ("lower", "upper"):
+            out.append(Placed(f"cover_{half}", E.cover_half(p, half), "print"))
+            out += [Placed(f"cover_screw_{half}_{i + 1}", s, "screw", False) for i, s in enumerate(X.cover_screws(p)[half])]
+    return out
+
+
+def is_wire(q: Placed) -> bool:
+    """Wires are drawn roughly; they are left out of the overlap checks."""
+    return q.name.startswith(("wire_", "lead_", "mains_core", "thermostat_cable"))
+
+
+def enclosure_rack_group(p: Params, **kw) -> list[Placed]:
+    """The enclosure clamped to a rack upright: the plate straight on the steel, two back bars behind."""
+    P, k = E.plan(p), p.cradle
+    out = enclosure_group(p, **kw)
+    out.append(Placed("upright", X.upright(p), "rack", False))
+    length = X.clamp_bolt_length(p)
+    for tag, bar in zip(("lower", "upper"), X.back_bars(p)):
+        y = (bar.y0 + bar.y1) / 2
+        out.append(Placed(f"rack_back_bar_{tag}", bar.solid(), "plate"))
+        out.append(Placed(f"rack_pad_{tag}", X.back_pad(p, y), "print"))
+        for i, sx in enumerate((-1, 1)):
+            x = P.tube_x + sx * P.clamp_dx
+            out.append(Placed(f"clamp_bolt_{tag}_{i + 1}", S.bolt((x, y, 0.0), (x, y, -length), k.base_bolt), "screw", False))
+            out.append(Placed(f"clamp_nut_{tag}_{i + 1}", S.nut((x, y, bar.z), (x, y, bar.z - 1.0), k.base_bolt), "screw", False))
+    return out
+
+
+def enclosure_wall_group(p: Params, **kw) -> list[Placed]:
+    """The enclosure on a wall or a board: four wood screws through spacers."""
+    e = p.enclosure
+    out = enclosure_group(p, **kw)
+    out.append(Placed("wall", X.wall_board(p), "wood", False))
+    z = -e.plate_thickness - e.spacer
+    for i, (x, y) in enumerate(X.wall_points(p)):
+        out.append(Placed(f"wall_spacer_{i + 1}", Pos(x, y, z) * E.spacer(p), "print"))
+        out.append(Placed(f"wall_screw_{i + 1}", S.bolt((x, y, 0.0), (x, y, z - 15.0), 5.0), "screw", False))
+    return out
+
+
+#: Upright left bare between the feet of the motor's cradle and the enclosure's plate: room for
+#: the cables to curve away over the back bar of the motor's clamp.
+MACHINE_GAP = 150.0
+
+
+def machine_lift(p: Params, above: float = MACHINE_GAP) -> float:
+    """Height of the enclosure's y = 0 above the middle of the motor, when both are on one upright."""
+    return p.cradle.foot_length / 2 + above - E.plate_box(p)[2]
+
+
+def machine_group(p: Params, above: float = MACHINE_GAP, upright_top: float = 110.0) -> list[Placed]:
+    """The motor low on an upright and the enclosure above it, on the opposite face.
+    World frame: z up, the motor's side of the upright towards -x."""
+    k, r = p.cradle, p.rack
+    motor = [q for q in upright_pose(rack_group(p)) if q.name != "upright"]
+    P = E.plan(p)
+    _, _, y0, y1 = E.plate_box(p)
+    t = p.enclosure.plate_thickness
+    # enclosure frame -> world: x -> +y, y -> +z, z -> +x; its plate's back on the far face of the upright
+    face = k.plate_thickness + r.pad_thickness + r.tube_depth
+    lift = machine_lift(p, above)
+    put = lambda shape: Pos(face + t, r.offset - P.tube_x, lift) * reframe(shape, (0, 1, 0), (1, 0, 0))   # noqa: E731
+    box_parts = [Placed(q.name if q.name.startswith(("cover", "enclosure", "cable")) else f"enclosure_{q.name}", put(q.shape), q.color, q.made)
+                 for q in enclosure_rack_group(p, wires=False) if q.name != "upright"]
+    z0, z1 = -k.foot_length / 2 - 70.0, lift + y1 + upright_top
+    x0, y_mid = k.plate_thickness + r.pad_thickness, r.offset
+    tube = box(x0, x0 + r.tube_depth, y_mid - r.tube_width / 2, y_mid + r.tube_width / 2, z0, z1)
+    tube -= box(x0 + 3.0, x0 + r.tube_depth - 3.0, y_mid - r.tube_width / 2 + 3.0, y_mid + r.tube_width / 2 - 3.0, z0 - 1.0, z1 + 1.0)
+    return motor + box_parts + [Placed("upright", tube, "rack", False)]

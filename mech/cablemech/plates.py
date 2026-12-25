@@ -1,6 +1,8 @@
-"""Print plates for the printed parts: the jigs on one, the rack pads on another.
+"""Print plates for the printed parts: the jigs on one, the rack pads on another, each half of the
+enclosure's cover on its own, and the enclosure's small parts together.
 
-Every part lies the way it prints (flat, lips up).  Parts go in rows across the bed.
+Every part lies the way it prints (flat, lips up; the cover front down).  Parts go in rows across
+the bed.
 """
 
 from __future__ import annotations
@@ -20,6 +22,9 @@ GAP = 6.0        # between parts
 PLATES = (
     ("jigs", "jigs for marking out the steel", {"jig_plate": 1, "jig_bar": 1, "jig_foot": 1, "gauge_slot": 1}),
     ("rack_pads", "pads for the rack clamp", {"rack_pad": 4}),
+    ("cover_lower", "lower half of the enclosure's cover, front down", {"cover_lower": 1}),
+    ("cover_upper", "upper half of the enclosure's cover, front down", {"cover_upper": 1}),
+    ("enclosure_parts", "board tray, joint block and its cap, wall spacers", {"board_tray": 1, "joint_block": 1, "joint_cap": 1, "wall_spacer": 4}),
 )
 SETTINGS = {"layer_height": "0.2", "perimeters": "3", "fill_density": "25%"}
 

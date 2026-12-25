@@ -6,7 +6,7 @@
 # make check-stock  compare the BOM with JLCPCB's live library (needs network)
 # make clamp        regeneration clamp for a ready-made VESC: schematics, BOMs, perfboard wiring list
 # make check-stock-clamp   stock and prices for both clamp variants (JLCPCB and LCSC, needs network)
-# make mech         drum and motor mounts: CAD files, drawings, print plates, pictures, report -> mech/out/
+# make mech         drum, motor mounts and electronics enclosure: CAD files, drawings, print plates, pictures, report -> mech/out/
 #                   (installs the CAD tools the first time; rebuilds only if mech/ changed)
 # make mech ARGS="--set cord.travel=1750 --no-previews"
 # make test         run the test suite (fast tests only: make test-fast)

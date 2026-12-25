@@ -1,4 +1,4 @@
-# Parameters for the drum and the motor mounts.  Lengths in millimetres, forces in newtons.
+# Parameters for the drum, the motor mounts and the electronics enclosure.  Lengths in millimetres, forces in newtons.
 # Edit, then run `make mech` from the top of the repository.  Any value can also be set on the
 # command line:   .venv/bin/python -m cablemech.build --set cord.travel=1750
 # Values not listed here keep the defaults in cablemech/params.py.
@@ -71,3 +71,62 @@ tube_depth = 76.2
 [printer]
 bed_x = 250.0
 bed_y = 210.0
+
+# ---------------------------------------------------------------------------------------------
+# Electronics enclosure: an aluminium plate with everything bolted to it, under a printed cover.
+
+[controller]
+# Case of the ready-made controller.  Flipsky 75100 Pro V2.0: 103 x 58 x 27.7.
+# Flipsky 75100 with aluminium PCB (V2.0): 103 x 58 x 24.  Measure anything else.
+length = 103.0
+width = 58.0
+height = 27.7
+
+[supply]
+# Mean Well LRS-600N2-48, from its data sheet.  Change these only for another supply.
+length = 225.0
+width = 124.0
+height = 41.0
+# Its four M4 base holes, and how deep a screw may go into them.
+hole_from_end = 33.5
+hole_pitch_long = 150.0
+hole_pitch_across = 50.0
+screw_depth_max = 3.0
+
+[resistor]
+# ARCOL HS100 brake resistor: housing, length over its solder tags, fixing holes.
+length = 65.2
+width = 47.5
+height = 24.1
+overall = 93.2
+hole_pitch_long = 35.0
+hole_pitch_across = 37.0
+
+[board]
+# The clamp circuit: a 5 x 7 cm perfboard (or a circuit board with that outline), and its tallest part.
+length = 70.0
+width = 50.0
+tallest = 31.5
+
+[enclosure]
+# Plate: 3/16" aluminium.  The ears beyond the cover at both ends take the mounting holes.
+plate_thickness = 4.76
+ear = 30.0
+# Cover: wall thickness and the height inside.
+wall = 3.0
+height = 46.0
+# Across, from the left as you face it: gap, lane for the controller, channel for wires, [supply], gap.
+gap_left = 4.0
+lane = 80.0
+channel = 14.0
+gap_right = 10.0
+# Room below the controller for the motor cable's joints, and below the supply's terminals for
+# the mains cord and the DC wires.
+zone_junction = 70.0
+zone_mains = 55.0
+# Spacers that hold the plate off a wall.
+spacer = 12.0
+# Cables through the bottom wall: mains cord, motor cable, signal cable (diameters).
+mains_cable = 9.5
+motor_cable = 12.0
+signal_cable = 7.0

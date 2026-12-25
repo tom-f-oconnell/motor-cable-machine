@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import math
 
+from . import electronics as X
+from . import enclosure as E
 from . import layout as LY
 from .params import Params
 
@@ -68,3 +70,59 @@ def stock(p: Params, rack: bool = True) -> list[tuple[str, float, str]]:
         (f"Angle {k.foot_leg:g} x {k.foot_leg:g} x {k.foot_thickness:g} mm ({k.foot_leg / 25.4:.3g}\" x {k.foot_leg / 25.4:.3g}\" x {k.foot_thickness / 25.4:.3g}\"), mild steel (A36)",
          2 * (k.foot_length + SAW), f"2 feet of {k.foot_length:g} mm"),
     ]
+
+
+# ----------------------------------------------------------------------
+# electronics enclosure
+def hardware_enclosure(p: Params) -> list[tuple[str, int, str]]:
+    """(item, how many, what for): everything for the enclosure but the electronics themselves."""
+    P, e, c, s = E.plan(p), p.enclosure, p.controller, p.supply
+    block = next(h for h in E.holes(p) if h.what == "joint block").screw
+    return [
+        (f"M4 x {P.cover_screw:g} socket head cap screw with washer", 8, "cover to plate"),
+        (f"M4 x {P.supply_screw:g} pan head screw with washer", 4,
+         f"supply, from behind the plate; no longer, the supply allows {s.screw_depth_max:g} mm of screw"),
+        (f"M4 threaded rod, {P.stud_length:g} mm long, with washer and nyloc nut", 2, "studs for the bar over the controller, screwed in flush with the back of the plate"),
+        (f"Silicone thermal pad, 0.5 mm, {c.length:g} x {c.width:g} mm", 1, "under the controller"),
+        ("M4 x 8 pan head screw with washer", 4, "brake resistor, on thermal compound"),
+        ("M3 x 6 pan head screw", 2, "thermostat, on thermal compound, beside the brake resistor"),
+        ("M5 x 16 pan head screw with washer", 1, "bridge (the clamp's input diode), on thermal compound"),
+        ("M4 x 6 pan head screw", 5, "board tray (2) and, with washers, cable clamps (3)"),
+        (block, 1, "joint block and its cap"),
+        ("M3 x 10 pan head self-tapping screw with a 12 mm washer", 2, "hold the clamp board in its tray"),
+        ("M4 x 10 pan head screw, two toothed washers, two ring terminals", 1, "earth: the cord's green wire and a link to the supply's earth terminal"),
+        (f"Nylon P-clip for {e.motor_cable:g}, {e.signal_cable:g} and {e.mains_cable:g} mm cable", 3, "one of each: strain relief where the cables enter"),
+        ("Two-core sheathed mains flex, 18 AWG (0.75 mm2)", 1, "about 0.6 m: the thermostat's wires, in the line conductor"),
+        ("Two-way lever connector (WAGO 221-412)", 1, "joins that flex to the cord's line wire"),
+        ("Insulated 6.3 mm receptacle, right-angle (flag)", 2, "on the thermostat's tabs"),
+        ("Thermal compound", 1, "a small tube"),
+    ]
+
+
+def hardware_enclosure_rack(p: Params) -> list[tuple[str, int, str]]:
+    k = p.cradle
+    length = X.clamp_bolt_length(p)
+    return [
+        ("Back bar (rack_back_bar, as for the motor's clamp)", 2, "behind the upright, one at each ear of the plate"),
+        ("Printed pad (rack_pad)", 2, "between each back bar and the upright; none under the plate, which is cooled by the steel"),
+        (f"M{k.base_bolt:g} x {length:g} bolt with nut and two washers (or 3/8\"-16 x {math.ceil(length / 25.4 * 2) / 2:g}\")", 4,
+         f"clamp bolts beside the upright, tightened to {E.CLAMP_TORQUE:g} N m and no more: the ears are aluminium"),
+    ]
+
+
+def hardware_enclosure_wall(p: Params) -> list[tuple[str, int, str]]:
+    e = p.enclosure
+    reach = e.plate_thickness + e.spacer
+    return [
+        (f"No. 10 x {math.ceil((reach + 32.0) / 25.4 * 4) / 4:g}\" pan head wood screw with washer (or 5 x {math.ceil((reach + 32.0) / 10.0) * 10:g} mm)", 4,
+         "through the ears and the spacers into a stud or a solid board"),
+        (f"Printed spacer (wall_spacer), {e.spacer:g} mm", 4, "hold the plate off the wall, so that air reaches its back"),
+    ]
+
+
+def sheet(p: Params) -> list[tuple[str, str]]:
+    """(material, pieces) for the enclosure's aluminium."""
+    e = p.enclosure
+    pl, br = E.plate(p), E.bar(p)
+    return [(f"Aluminium 6061 sheet, {e.plate_thickness:g} mm ({e.plate_thickness / 25.4:.3g}\")",
+             f"plate {pl.size[0]:g} x {pl.size[1]:g} mm, bar {br.size[0]:g} x {br.size[1]:g} mm")]

@@ -18,6 +18,7 @@ from cad_build import checks
 from . import assembly as A
 from . import bom, cradle, drawings, jigs, loads, pictures, plates, rack, verify
 from . import drum as D
+from . import enclosure as E
 from . import layout as LY
 from .params import Params, load
 
@@ -26,6 +27,16 @@ STEEL_NOTE = {
     "foot": "angle",
     "rack_rail": "flat bar; or laser cut from steel/rack_rail.dxf",
     "rack_back_bar": "flat bar; or laser cut from steel/rack_back_bar.dxf",
+}
+ENCLOSURE_NOTE = {
+    "enclosure_plate": "laser cut from aluminium/enclosure_plate.dxf, threads cut afterwards; or sawn and drilled from the table of holes",
+    "controller_bar": "from the same sheet (aluminium/controller_bar.dxf); or any 3 to 5 mm aluminium flat",
+    "cover_lower": "printed front down, no support: PETG at least, a flame-retardant grade for preference",
+    "cover_upper": "printed front down, no support: over the brake resistor, so the more heat-resistant the better",
+    "board_tray": "printed: holds the clamp board off the plate",
+    "joint_block": "printed: holds the four lever connectors",
+    "joint_cap": "printed: screwed down over the joint block",
+    "wall_spacer": "printed: only for mounting on a wall",
 }
 
 
@@ -36,7 +47,7 @@ def export_parts(p: Params, out: Path, step: bool, log=print) -> tuple[list[dict
     for name, qty in A.QUANTITY.items():
         t0 = time.time()
         shape = A.part(p, name)
-        folder = out if name == "drum" else out / ("print" if name in A.PRINTED else "steel")
+        folder = out if name == "drum" else out / ("print" if name in A.PRINTED else "aluminium" if name in A.ALUMINIUM else "steel")
         folder.mkdir(parents=True, exist_ok=True)
         files = []
         if name in A.PRINTED or name == "drum":
@@ -52,6 +63,8 @@ def export_parts(p: Params, out: Path, step: bool, log=print) -> tuple[list[dict
         size = sorted((bb.size.X, bb.size.Y, bb.size.Z), reverse=True)
         if name == "drum":
             how = "turned and milled aluminium 6061-T6 (or printed nylon for lower forces)"
+        elif name in ENCLOSURE_NOTE:
+            how = ENCLOSURE_NOTE[name]
         elif name in A.PRINTED:
             how = "printed: " + (jigs.NOTES[name] if name in jigs.NOTES else "between the clamp bars and the rack's paint")
         else:
@@ -63,7 +76,8 @@ def export_parts(p: Params, out: Path, step: bool, log=print) -> tuple[list[dict
 
 def export_assemblies(p: Params, out: Path, log=print) -> None:
     """The whole thing as one STEP file per base, to look at in a CAD program (the wound cord left out)."""
-    for name, group in (("assembly_floor", A.floor_group(p)), ("assembly_rack", A.upright_pose(A.rack_group(p)))):
+    for name, group in (("assembly_floor", A.floor_group(p)), ("assembly_rack", A.upright_pose(A.rack_group(p))),
+                        ("assembly_enclosure", [q for q in A.enclosure_rack_group(p) if not A.is_wire(q)])):
         solids = []
         for q in group:
             if q.name == "cord_wound":
@@ -78,7 +92,7 @@ def export_assemblies(p: Params, out: Path, log=print) -> None:
 def write_report(p: Params, out: Path, rows, results, name: str = "report.md") -> Path:
     L, k, m, d = LY.layout(p), p.cradle, p.motor, p.drum
     lines = [
-        "# Build report: drum and motor mounts",
+        "# Build report: drum, motor mounts and electronics enclosure",
         "",
         "Made by `python -m cablemech.build`.  Lengths in millimetres.  Nothing in it has been built or measured: the motor's sizes are the",
         "`[motor]` values in `params.toml`, and the load figures are hand calculations.",
@@ -113,13 +127,21 @@ def write_report(p: Params, out: Path, rows, results, name: str = "report.md") -
         "| Part | Qty | Files | Size | Made from |",
         "|---|---|---|---|---|",
     ]
-    for r in rows:
-        files = ", ".join(f"`{r['folder'] + '/' if r['folder'] != '.' else ''}{f}`" for f in r["files"])
-        extra = ""
-        if r["name"] in drawings.sketches(p):
-            extra = f", `steel/{r['name']}.dxf`, `steel/{r['name']}.svg`"
-        sx, sy, sz = r["size"]
-        lines.append(f"| {r['name']} | {r['qty']} | {files}{extra} | {sx:.1f} x {sy:.1f} x {sz:.1f} | {r['how']} |")
+    def part_rows(wanted):
+        got = []
+        for r in rows:
+            if (r["name"] in A.ENCLOSURE) != wanted:
+                continue
+            files = ", ".join(f"`{r['folder'] + '/' if r['folder'] != '.' else ''}{f}`" for f in r["files"])
+            extra = ""
+            for kind in ("steel", "aluminium"):
+                if r["name"] in drawings.sketches(p, kind):
+                    extra = f", `{kind}/{r['name']}.dxf`, `{kind}/{r['name']}.svg`"
+            sx, sy, sz = r["size"]
+            got.append(f"| {r['name']} | {r['qty']} | {files}{extra} | {sx:.1f} x {sy:.1f} x {sz:.1f} | {r['how']} |")
+        return got
+
+    lines += part_rows(False)
     lines += ["", "`print/jigs.3mf` and `print/rack_pads.3mf` are the printed parts laid out on the bed for PrusaSlicer.",
               "`assembly_floor.step` and `assembly_rack.step` are everything in place, with stand-ins for the bought parts.",
               "", "### Drum", ""]
@@ -138,6 +160,7 @@ def write_report(p: Params, out: Path, rows, results, name: str = "report.md") -
     only = bom.stock(p, rack=False)[0]
     lines += ["", f"Without the rack clamp the flat bar needed is {only[1]:.0f} mm."]
     lines += ["", "## Loads", ""] + loads.report(p)
+    lines += enclosure_report(p, part_rows(True))
     if results:
         failed = [r for r in results if not r.ok]
         lines += ["", "## Checks", "", f"{len(results) - len(failed)} of {len(results)} passed.", "", "```"]
@@ -147,6 +170,50 @@ def write_report(p: Params, out: Path, rows, results, name: str = "report.md") -
     path = out / name
     path.write_text("\n".join(lines))
     return path
+
+
+def enclosure_report(p: Params, part_lines: list[str]) -> list[str]:
+    """The report's section on the electronics enclosure."""
+    P, e = E.plan(p), p.enclosure
+    h = E.heat(p)
+    lines = ["", "## Electronics enclosure", ""]
+    lines += [f"- {s}" for s in E.facts(p)]
+    lines += ["", "| Part | Qty | Files | Size | Made from |", "|---|---|---|---|---|"] + part_lines
+    lines += ["", "`print/cover_lower.3mf`, `print/cover_upper.3mf` and `print/enclosure_parts.3mf` are the printed parts on the bed.",
+              "`assembly_enclosure.step` is the enclosure on a rack upright with stand-ins for the electronics (no wires).",
+              "", "### Holes in the plate", "",
+              "Positions are x, y from the plate's lower left corner as you face it, in millimetres.  Threaded holes are drawn in the DXF as their tap drills:",
+              f"{E.TAP['M3']:g} for M3, {E.TAP['M4']:g} for M4, {E.TAP['M5']:g} for M5.", "",
+              "| For | Holes | Size | Positions | What goes in |", "|---|---|---|---|---|"]
+    lines += [f"| {what} | {n} | {size} | {where} | {screw} |" for what, n, size, where, screw in E.hole_table(p)]
+    lines += ["", "### Which controllers fit", "", "| Controller | Case | As the parameters stand |", "|---|---|---|"]
+    for name, size in E.CONTROLLERS.items():
+        why = E.controller_fit(p, size)
+        lines.append(f"| {name} | {size[0]:g} x {size[1]:g} x {size[2]:g} | {'fits' if not why else 'does not fit: ' + '; '.join(why)} |")
+    lo, hi = E.cover_box(p)[0], E.cover_box(p)[1]
+    lines += ["", f"Any controller with a flat base up to {P.block_y0 - e.lead_room - P.ctrl_y0:g} x {e.lane - 22:g} x {e.height - 13:g} mm goes in once its size is set "
+              f"in `[controller]`; a wider lane makes the cover wider than its {hi - lo:g} mm.",
+              "", "### Heat", "",
+              "Hand estimates, not measurements: still air, a bare plate, and the powers below, which are guesses at how the machine is used.", "",
+              f"- The plate weighs {h.plate_mass:.2f} kg and takes {h.capacity:.0f} J to warm by 1 K.",
+              f"- On spacers on a wall it sheds about {h.to_air_wall:.2f} W per kelvin; clamped to a steel upright, which carries heat away both ways, about {h.to_air_rack:.2f}.",
+              f"- An ordinary session ({E.AVERAGE_ORDINARY:g} W into the plate on average, {E.SESSION / 60:g} min) warms it about {h.rise('wall', E.AVERAGE_ORDINARY):.0f} K "
+              f"on a wall and {h.rise('rack', E.AVERAGE_ORDINARY):.0f} K on a rack.",
+              f"- Every set fast and near the largest force ({E.AVERAGE_HARD:g} W average): about {h.rise('wall', E.AVERAGE_HARD):.0f} K on a wall, which from "
+              f"{E.ROOM:g} C reaches the thermostat's 80 C, and {h.rise('rack', E.AVERAGE_HARD):.0f} K on a rack.  The thermostat then removes mains, which is its job.",
+              f"- One such set ({E.SET_HARD / 1000:g} kJ) warms the whole plate by {E.SET_HARD / h.capacity:.0f} K; under the brake resistor it is warmer by about "
+              f"{h.spread:.2f} K per watt while the set lasts.",
+              f"- Kept {E.RISE_LIMIT + 10:g} K above the room, the plate sheds {h.steady('wall', E.RISE_LIMIT + 10):.0f} W for good on a wall and "
+              f"{h.steady('rack', E.RISE_LIMIT + 10):.0f} W on a rack.",
+              "", "### Things to buy for the enclosure", "", "| Item | Qty | For |", "|---|---|---|"]
+    lines += [f"| {material} | 1 | {pieces} |" for material, pieces in bom.sheet(p)]
+    lines += [f"| {item} | {qty} | {what} |" for item, qty, what in bom.hardware_enclosure(p)]
+    lines += ["", "On a rack:", "", "| Item | Qty | For |", "|---|---|---|"]
+    lines += [f"| {item} | {qty} | {what} |" for item, qty, what in bom.hardware_enclosure_rack(p)]
+    lines += ["", f"The two extra back bars take another {2 * (LY.layout(p).back_bar_length + bom.SAW):.0f} mm of the flat bar."]
+    lines += ["", "On a wall:", "", "| Item | Qty | For |", "|---|---|---|"]
+    lines += [f"| {item} | {qty} | {what} |" for item, qty, what in bom.hardware_enclosure_wall(p)]
+    return lines
 
 
 def main(argv=None) -> int:
@@ -170,11 +237,12 @@ def main(argv=None) -> int:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
-    print(f"Drum {p.drum.root_diameter:g} mm, {L.drum_length:.1f} mm long, {p.cord.travel:g} mm of cord -> {out}/")
+    print(f"Drum {p.drum.root_diameter:g} mm, {L.drum_length:.1f} mm long, {p.cord.travel:g} mm of cord; "
+          f"enclosure {E.plate(p).size[0]:g} x {E.plate(p).size[1]:g} mm -> {out}/")
     print("Parts:")
     rows, meshes = export_parts(p, out, step=not args.no_step)
     print("Drawings:")
-    for path in drawings.write(p, out / "steel"):
+    for path in drawings.write(p, out / "steel") + drawings.write(p, out / "aluminium", "aluminium"):
         print(f"  {path.relative_to(out)}")
     print("Print plates:")
     for path in plates.write(p, plates.plates(p), meshes, out / "print"):
@@ -185,7 +253,7 @@ def main(argv=None) -> int:
     results = []
     if not args.no_checks:
         print("Checks:")
-        results = verify.run(p, drawings_folder=out / "steel", log=lambda s: print("  " + s))
+        results = verify.run(p, drawings_folder=out / "steel", aluminium_folder=out / "aluminium", log=lambda s: print("  " + s))
     if not args.no_previews:
         print("Pictures:")
         pictures.draw(p, out)
