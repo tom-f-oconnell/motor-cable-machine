@@ -19,7 +19,7 @@ and the force script are the same either way.
 | Question | Decision | Why |
 |---|---|---|
 | Motor | 48 V "1000–1500 W" gearless hub motor (about 500 rpm at 48 V, 23 pole pairs), direct drive | About 0.8 N·m per amp and 50–70 N·m peak for roughly $100; nothing else that cheap is as backdrivable |
-| Drum | 80 mm groove diameter, bolted to the hub's disc mount or a freewheel-thread adapter | 250 lbf is 46 N·m and 58 A; no-load cable speed 2.1 m/s; the rotor feels like a 17 kg stack |
+| Drum | 80 mm groove diameter, bolted to a threaded disc adapter on the hub's freewheel thread (CAD in `mech/`) | 250 lbf is 46 N·m and 58 A; no-load cable speed 2.1 m/s; the rotor feels like a 17 kg stack |
 | Supply | 48 V. Mean Well LRS-600N2-48 to start; RSP-1000-48 if you train near 250 lbf | See [Supply](#supply) |
 | Regeneration | Ideal diode at the input and a brake chopper on the board, into a 3.3 Ω 100 W resistor | A mains supply cannot absorb the energy of the pull stroke |
 | Control | Field-oriented torque control, VESC firmware on an STM32F405 | Force is set by q-axis current; VESC already has the motor control, tooling and scripting |
@@ -399,6 +399,7 @@ make fab             # hw/out/fab: gerbers, BOM and placement file for JLCPCB
 make check-stock     # compare the BOM with JLCPCB's stock and prices (needs network)
 make clamp           # regeneration clamp for a ready-made VESC: schematics, BOMs, wiring list
 make check-stock-clamp   # stock and prices for both clamp variants (UNITS=5 by default)
+make mech            # drum and motor mounts into mech/out/ (needs only Python: installs its CAD tools into .venv)
 make test            # the test suite (make test-fast skips the tests that start KiCad)
 ```
 
@@ -430,6 +431,10 @@ Checked by `make test` and `make board`:
 * Placement is tested for the mistakes that are cheap to make and expensive to find: connectors
   facing into the board, vias in pads, capacitors far from the pins they serve, copper under the
   antenna.
+* `make mech` checks the drum and the mounts: the drum, spacers, plate and nut fit on the axle as
+  it is described in `mech/params.toml`; no two parts overlap, on the floor or on a rack; the
+  printed parts need no supports; the DXF outlines read back at the right size; and each load in
+  `mech/out/report.md` is inside its limit by hand calculation.
 
 Not verified, in order of risk:
 
@@ -452,6 +457,10 @@ Not verified, in order of risk:
 6. **First programming needs an ST-Link** on the SWD header. The STM32's USB bootloader is
    reachable (bridge BOOT while powering up), but it also listens on pins this board uses, so
    USB flashing may not be reliable.
+7. **The mechanical parts are CAD only.** The motor's dimensions behind them are typical values
+   from sellers' listings, and how much cord the drum can hold depends on one of them (how far the
+   axle sticks out). The load figures are hand formulas with no test behind them.
+   [mech/README.md](mech/README.md) lists what to measure and what remains to judge.
 
 ## Bring-up order (cmdrive board)
 
@@ -470,28 +479,47 @@ For a ready-made controller use [First power-up and settings](#first-power-up-an
 
 ## Mechanics
 
-* **Drum.** 80 mm at the bottom of a 3.75 mm-pitch helical groove for 3 mm cord, 40 mm wide between
-  flanges: three dead wraps plus 2 m of travel in a single layer. It bolts to a six-bolt disc
-  pattern (6 × M5 on a 44 mm circle): either the hub's own disc-brake mount or, on the freewheel
-  side, a steel threaded disc adapter (1.375" × 24 TPI, about $10). On the thread, wind the cord
-  so that its pull tightens the adapter, the way a chain would. Print the drum in PETG or nylon
-  with solid walls to prove the geometry; turn it from aluminium to keep. There are only about
-  35 mm between the hub and a bicycle dropout, so the frame plate on that side sits 10–15 mm
-  further out on the axle.
-* **Cord on the drum.** Through a hole in the flange into a pocket, held by a stopper knot or a
-  spliced eye on a bolt, and never fewer than three wraps left on the drum (the script's `x-max`).
+`mech/` holds CAD for the drum, the motor cradle, its two bases (a wooden floor and a squat-rack
+upright), printed jigs for making the steel parts by hand, and a load check. `make mech` writes STEP,
+STL and DXF files, pictures and a report to `mech/out/`; [mech/README.md](mech/README.md) has the
+materials, where to have parts made, and the making and mounting steps. None of it has been built,
+and the motor's dimensions in `mech/params.toml` are from listings of similar motors: measure yours
+before ordering anything.
+
+![The motor cradle on a wooden floor](mech/docs/preview_floor.png)
+
+* **Drum.** 80 mm at the bottom of a 3.6 mm-pitch helical groove for 3 mm cord, 38 mm wide between
+  flanges and 43.4 mm long: two dead wraps plus 2 m of travel in a single layer. Six M5 screws hold
+  it on a steel threaded disc adapter (1.375" × 24 TPI to a 44 mm bolt circle, about $10) on the
+  motor's freewheel thread, where the cord's pull tightens the adapter the way a chain would (seen
+  from the drum's outer end, the pull must turn the drum clockwise). The
+  hub's own disc mount is not used: it is only about 15 mm inside the frame, room for under 0.9 m of
+  cord. Turn the drum from 6061 aluminium to keep (18 MPa of hoop stress at 250 lbf). A solid PETG
+  print proves the geometry and is good to about 120 lbf, MJF nylon to about 160 lbf.
+* **Room on the axle.** There are only about 32 mm between the freewheel shoulder and the locknut,
+  so the frame plate on that side sits 15 mm further out, on six M14 washers inside the drum's bore.
+  With the assumed axle (37.5 mm beyond the locknut) 2 m of cord just fits; `mech/out/report.md` has
+  the table for other axles.
+* **Cord on the drum.** A spliced eye under an M6 button-head screw in a pocket in the drum's outer
+  end, which opens into the last turn of the groove. Never fewer than two wraps left on the drum
+  (the script's `x-max`): the eye then holds under half the cord force.
 * **Handle end.** Locked Brummel eye splice with a 22 cm bury round a thimble, a 20 kN-rated
   carabiner or forged swivel, then any standard cable attachment. Gym snap hooks are typically
   rated near 300 kg: enough for the load, but buy hardware with a stamped rating. A rubber stop
   ball above the eye keeps the end out of the guide and gives the firmware a parked position.
 * **Guide.** The cord leaves the drum through a swivelling ball-bearing pulley or a polished
-  fairlead at least 0.5 m away, so that it lays into the groove without a level-wind.
-* **Frame.** Both axle ends in steel plates with 10 mm slots that fit the axle flats (torque arms):
-  the axle carries the full 46 N·m reaction. Bolt the frame to the platform you stand on, so the
-  pull is closed through your own weight.
-* **Encoder, when you add it.** A 60-tooth GT2 pulley printed into the drum flange, a second one
-  on a small shaft with a 6 mm diametric magnet in its end, 1:1, sensor board facing the magnet.
-  One-to-one keeps the angle absolute; VESC's encoder detection removes the offset.
+  fairlead at least 0.6 m away and in line with the middle of the groove, so that it lays into the
+  groove without a level-wind (1.7 degrees either side at 0.6 m).
+* **Frame.** Two identical side plates of 1/4" × 3" flat bar with 10.2 mm slots that fit the axle
+  flats (torque arms): the axle carries the full 46 N·m reaction. Each plate is bolted to a foot of
+  2" angle, and an M6 keeper screw beside each slot stops the axle leaving it if a nut works loose.
+  The feet are screwed to a wooden floor (the platform you stand on, so the pull is closed through
+  your own weight) or bolted to two rails that clamp round a rack upright without using its holes.
+  The cord must leave the drum along the base, on the side of the drum nearest to it.
+* **Encoder, when you add it.** A 60-tooth GT2 pulley bolted to the hub's disc-brake mount, which
+  the drum leaves free, a second one on a small shaft with a 6 mm diametric magnet in its end, 1:1,
+  sensor board facing the magnet. One-to-one keeps the angle absolute; VESC's encoder detection
+  removes the offset.
 
 ## Safety
 
@@ -521,6 +549,9 @@ hw/lib/                    symbols and footprints (JLCPCB/EasyEDA conversions, a
 hw/out/                    generated: schematic PDF, KiCad project, fabrication files
 firmware/vesc/             VESC hardware target for the board
 firmware/lisp/cable.lisp   constant-force script (starting point)
+mech/cablemech/            drum, motor cradle, floor and rack mounts, jigs, load check (build123d)
+mech/params.toml           their dimensions: the motor's go here once measured
+mech/docs/                 pictures of them
 tests/                     pytest suite
 ```
 

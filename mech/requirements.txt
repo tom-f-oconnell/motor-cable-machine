@@ -1,0 +1,14 @@
+# CAD toolchain for mech/ (the drum and the motor mounts), installed into .venv by `make mech`.
+# Everything is free software from PyPI, except cad-build (build tools) and cad-render (the
+# preview renderer), which come from GitHub.  build123d (Apache-2.0) is the CAD library; it
+# drives the OpenCascade geometry kernel (LGPL-2.1), shipped as the cadquery-ocp wheels.
+build123d==0.13.0
+cadquery-ocp-novtk==8.0.1.1.0
+cadquery-ocp-proxy==8.0.1.1.0
+numpy==2.5.5
+scipy==1.18.1
+pillow==13.0.0           # preview pictures
+ezdxf==1.4.5             # DXF drawings (also pulled in by build123d)
+cad-render @ git+https://github.com/tom-f-oconnell/cad-render@v0.3.0  # preview renderer
+cad-build @ git+https://github.com/tom-f-oconnell/cad-build@v0.2.0    # build tools
+pytest==9.2.0            # test suite

@@ -94,10 +94,46 @@ router is home-made and why the firmware is uncompiled. Do not work around this;
    `model/sizing.py`; several README numbers follow from them.
 4. **LispBM script** (`firmware/lisp/cable.lisp`) is untested and has no load-cell reading, no
    homing, and no supply peak-power management.
-5. **Mechanical parts** exist only as prose in the README (drum, frame plates, encoder pulleys).
-   No CAD has been made. The hub's disc mount is unconfirmed on the owner's unit.
+5. **Mechanical parts** now have CAD in `mech/` (drum, motor cradle, floor and rack mounts, jigs;
+   see "Mechanics, added 2026-12-25" below). Nothing is built, and the motor dimensions in
+   `mech/params.toml` are listing values, not measurements: the owner has to measure the motor
+   before the drum is ordered. No guide pulley or encoder parts are designed.
 6. **JLCPCB placement rotations** have not been checked in JLCPCB's preview.
 7. Not designed: a phone app page (VESC Tool Qml), a gearbox/belt variant for a smaller motor.
+
+## Mechanics, added 2026-12-25
+
+`mech/` is a build123d project in the style of the owner's other CAD repositories: it uses his
+`cad-build` (parameters, geometry helpers, checks, the build stamp, flat parts) and `cad-render`
+(pictures), pinned by tag in `mech/requirements.txt`. `make mech` installs them into the same
+`.venv` and needs no KiCad. `mech/README.md` is the user's guide.
+
+- **Frame of reference** (`cablemech/layout.py`): x along the cord, y along the axle with the drum
+  on +y, z up from whatever the feet stand on. On a rack the same frame is turned, x up the upright.
+  Every derived dimension is worked out once in `layout()`; parts only read it.
+- **Decisions and why.** Drum on the freewheel side through a threaded disc adapter (the disc
+  mount has room for under 0.9 m of cord, and the cord's pull tightens a right-hand thread there).
+  Two dead wraps, not three: three do not fit 2 m of cord on the assumed axle, and the spliced eye
+  holds the cord by itself. Groove 3.6 mm pitch, 1.75 mm radius (a stock grooving insert). Side
+  plate on a stack of M14 washers inside the drum's bore. Axle slots open away from the base, so
+  neither the cord (which must run along the base) nor gravity pulls along them in either mounting,
+  with an M6 keeper screw as a positive stop. Plates bolted to their feet, not glued or welded
+  (figures in `loads.py` and the report). Rack clamp by friction round the upright, independent of
+  hole size and spacing.
+- **Bike parts** were considered and used only for standard interfaces (adapter, axle nuts,
+  washers). A frame's rear triangle does not fit: the drum needs 150 mm between the supports and
+  fouls the stays at the dropout.
+- **`loads.py` is hand calculation**, each assumption next to its line. The tight ones: bearing
+  pressure of the axle flats on the slot edges (1.2 times inside the limit without the nuts'
+  friction, which alone carries 2.4 times the torque) and the axle's own steel, which is unknown.
+- **Checks** (`verify.py`, run by the build, held by `tests/test_mech.py`): axle budget, valid
+  solids, printable jigs, hole edge distances, no overlaps in either assembly (stand-ins included),
+  DXF read-back, all load margins. `test_drum_agrees_with_firmware_and_readme` ties the drum to
+  `drum-r`, `x-max` and `f-max` in `cable.lisp` and to the README's numbers.
+- **Not done:** guide pulley and its mount, encoder pulley, a cover or guard round the drum, a
+  bent-and-cut one-piece side support for a laser service, quotes for any of it. The adapter's
+  hole thread is listed by its seller as "M5x0.6", taken here to mean M5 x 0.8.
+- The full build takes about five minutes, most of it pictures (`ARGS=--no-previews` skips them).
 
 ## Adapting to a different motor or force
 

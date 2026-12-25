@@ -1,0 +1,73 @@
+# Parameters for the drum and the motor mounts.  Lengths in millimetres, forces in newtons.
+# Edit, then run `make mech` from the top of the repository.  Any value can also be set on the
+# command line:   .venv/bin/python -m cablemech.build --set cord.travel=1750
+# Values not listed here keep the defaults in cablemech/params.py.
+
+[motor]
+# MEASURE THESE ON YOUR MOTOR.  The values below are typical of 48 V "1500 W" gearless rear
+# hubs, taken from sellers' listings, not from a motor.  The drum goes on the freewheel side.
+#
+# Largest diameter of the shell.
+shell_diameter = 245.0
+# Outer face of one locknut to the outer face of the other (the frame spacing it is sold for).
+old = 135.0
+# Axle: thread diameter, and the distance across its two flats.
+axle_diameter = 14.0
+axle_flats = 10.0
+# Freewheel side: from the shoulder a freewheel screws up against to the outer face of the
+# locknut, and how far the axle sticks out beyond that face.  Their sum decides how long the
+# drum can be (the report has a table).
+seat_to_locknut = 32.0
+stickout_drum_side = 37.5
+# The other (disc brake) side: axle beyond the locknut face.
+stickout_other_side = 37.5
+# Length of the freewheel thread, from the shoulder outwards.
+thread_length = 9.0
+# Widest thing on the axle between the freewheel thread and the locknut face (across the
+# corners of the locknut, usually).  It has to pass through the drum's bore.
+locknut_diameter = 26.0
+
+[adapter]
+# Threaded disc adapter (freewheel thread to six M5 holes on a 44 mm circle).
+thickness = 8.0
+# Circle that just contains its outline.
+outer_diameter = 57.0
+
+[cord]
+# 1/8" 12-strand Dyneema, taken as 3 mm like the firmware's drum-r (a 3.2 mm cord fits the same groove).
+diameter = 3.0
+# Cord that can be pulled out, and the wraps that stay on the drum when it is.
+travel = 2000.0
+dead_wraps = 2.0
+# Largest cord force (1112 N = 250 lbf): only the load figures use it.
+force_max = 1112.0
+
+[drum]
+# Diameter at the bottom of the groove.  The firmware's drum-r is this over two plus half the
+# cord: change both together.
+root_diameter = 80.0
+pitch = 3.6
+bore = 32.0
+
+[cradle]
+# Flat bar for the side plates, rails and back bars: 1/4" x 3".
+plate_thickness = 6.35
+plate_width = 76.2
+# Gap under the motor shell.
+base_clearance = 12.5
+# Angle for the feet: 2" x 2" x 1/4".
+foot_leg = 50.8
+foot_thickness = 6.35
+foot_length = 250.0
+# The outer holes of a foot, from its middle: on a rack the two rails are this far either side.
+base_bolt_x_outer = 105.0
+
+[rack]
+# The upright: width of the face the cradle sits on, and depth of the tube behind it.
+# 3" x 3": 76.2 and 76.2.   2" x 3": 50.8 and 76.2 (or the other way round).   2" x 2": 50.8 and 50.8.
+tube_width = 76.2
+tube_depth = 76.2
+
+[printer]
+bed_x = 250.0
+bed_y = 210.0
