@@ -15,6 +15,7 @@ import dataclasses
 
 from cad_build.geom import box, cached_part, cyl_z, prism_xy
 
+from . import encoder as N
 from . import layout as LY
 from .params import Params
 
@@ -39,6 +40,9 @@ def _vee(x_edge: float, y: float, inward: float):
 def jig_plate(p: Params):
     """Marks a side plate on the end of the flat bar: the slot, its end hole, the bolt and keeper holes.
 
+    The row of three holes level with the V in the free edge is for the encoder drive: drill
+    those only in the plate away from the drum, and only if you fit one.
+
     y = 0 is the top end of the plate (two stops rest on the end of the bar); the far end of the
     jig is where the plate is sawn off.
     """
@@ -54,6 +58,9 @@ def jig_plate(p: Params):
     cuts += [cyl_z(GUIDE / 2, -1.0, SHEET + 1.0, w / 2, slot_end)]
     cuts += [cyl_z(GUIDE / 2, -1.0, SHEET + 1.0, w / 2 + sx * k.joint_spacing / 2, h - k.joint_height) for sx in (-1, 1)]
     cuts += [cyl_z(GUIDE / 2, -1.0, SHEET + 1.0, w / 2 + L.keeper_x, h - L.keeper_z)]
+    extra = N.plate_holes(p)
+    cuts += [cyl_z(GUIDE / 2, -1.0, SHEET + 1.0, w / 2 + x, h - z) for x, z, _, _ in extra]
+    cuts += [_vee(w, h - extra[0][1], -NOTCH)]
     return part - cuts
 
 
@@ -101,7 +108,7 @@ def gauge_slot(p: Params):
 
 JIGS = {"jig_plate": jig_plate, "jig_foot": jig_foot, "jig_bar": jig_bar, "gauge_slot": gauge_slot}
 NOTES = {
-    "jig_plate": "side plates: slot, end hole, bolt holes, keeper hole, and the length",
+    "jig_plate": "side plates: slot, end hole, bolt holes, keeper hole, the length, and the three holes for the encoder",
     "jig_foot": "feet: the holes in the flat leg, and where the plate goes",
     "jig_bar": "rack rails and back bars: the clamp-bolt holes",
     "gauge_slot": "slot width: long tongue in, short tongue not",

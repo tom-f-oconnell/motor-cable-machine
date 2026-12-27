@@ -3,7 +3,8 @@
 They cover what a parametric model gets wrong when a number changes: a drum too long for the axle,
 parts that pass through each other, holes too near an edge, meshes a slicer would reject, and a
 load that has outgrown a part; for the electronics enclosure, a controller that does not fit its
-bay, a screw too long for the supply, plastic too near the brake resistor.  They do not show that
+bay, a screw too long for the supply, plastic too near the brake resistor; for the encoder drive, a hub with less room
+beside it than the pulleys need.  They do not show that
 the machine is safe: nothing here has been built or measured.
 """
 
@@ -17,6 +18,7 @@ from cad_build import checks
 from . import assembly as A
 from . import drawings, loads, plates, rack
 from . import enclosure as E
+from . import encoder as N
 from . import layout as LY
 from .params import Params
 
@@ -275,10 +277,70 @@ def check_enclosure_interference(p: Params) -> list[Result]:
     return out
 
 
+def check_encoder(p: Params) -> list[Result]:
+    """The optional encoder drive: does it fit beside the hub, on the side plate and round its own parts?"""
+    L, m, n, k = LY.layout(p), p.motor, p.encoder, p.cradle
+    P = N.plan(p)
+    out = []
+    room = P.u_plate_in - max(P.u_hub_top, P.small_thickness)
+    out.append(Result("encoder: room beside the hub", room >= 1.5,
+                      f"{m.disc_face_to_locknut:g} mm from the disc face to the side plate; the large pulley with its screw heads takes {P.u_hub_top:.2f}, "
+                      f"the small pulley {P.small_thickness:.2f}: {room:.2f} mm to spare (needs 1.5)"))
+    gap = P.centre - P.hub_flange / 2 - P.small_flange / 2
+    out.append(Result("encoder: belt", P.wrap_teeth >= N.TEETH_IN_MESH_MIN and gap >= 3.0,
+                      f"{n.hub_teeth} and {n.sensor_teeth} teeth on a {n.belt_teeth}-tooth belt: shafts {P.centre:.1f} mm apart, {gap:.1f} mm between the pulleys' flanges, "
+                      f"{P.wrap_teeth:.1f} teeth in mesh on the small one (at least {N.TEETH_IN_MESH_MIN:g}); encoder ratio {P.ratio}"))
+    t = k.plate_thickness
+    m6 = N.M6_SCREW - n.base - N.WASHER
+    ok = (N.HUB_ENGAGEMENT_MIN <= P.hub_engagement <= m.disc_thread_depth - 0.5 and P.shaft_grip >= N.SHAFT_GRIP_MIN and P.u_shaft_end >= 0.5
+          and 4.0 <= m6 <= t + 0.5)
+    out.append(Result("encoder: screws", ok,
+                      f"hub: M5 x {P.hub_screw:g}, {P.hub_engagement:g} mm of thread in holes {m.disc_thread_depth:g} deep; shaft: M5 x {P.shaft_screw:g}, "
+                      f"{P.shaft_grip:.1f} mm in the small pulley, its end {P.u_shaft_end:.1f} mm short of the pulley's face; housing: M6 x {N.M6_SCREW:g}, {m6:.1f} mm in the {t:g} mm plate"))
+    # the three holes in the side plate
+    z = P.z_shaft
+    edge = k.plate_width / 2 - n.screw_dx - N.M6_TAP / 2
+    between = n.screw_dx - N.PLATE_HOLE / 2 - N.M6_TAP / 2
+    below_washer = L.axle_height - k.axle_washer_diameter / 2 - (z + n.travel + N.BODY / 2)
+    above_foot = z - n.travel - N.BODY / 2 - k.foot_leg
+    slide = (N.PLATE_HOLE - N.SLEEVE[1]) / 2 - n.travel
+    ears = k.plate_width / 2 - (n.screw_dx + 8.0)
+    need = web(6.0, N.M6_TAP)
+    ok = edge >= need and between >= 6.0 and below_washer >= 5.0 and above_foot >= 2.0 and slide >= 0.15 and ears >= 0.0
+    out.append(Result("encoder: holes in the side plate", ok,
+                      f"{N.PLATE_HOLE:g} mm hole {L.plate_height - z:.1f} mm from the top end; M6 holes {edge:.1f} mm from the edges (needs {need:.1f}) and {between:.1f} mm from it; "
+                      f"the housing stays {above_foot:.1f} mm above the foot and {below_washer:.1f} mm below the axle's washer; "
+                      f"{slide:.2f} mm left round the spacer at the end of its {n.travel:g} mm travel"))
+    hole, plain = N.plate_section(p)
+    out.append(Result("encoder: side plate across the holes", hole * MARGIN_MIN <= loads.STEEL_YIELD,
+                      f"{hole:.1f} MPa in bending at full cord force ({plain:.1f} without the holes; limit {loads.STEEL_YIELD:g})"))
+    wall = math.hypot(n.board_holes_along / 2, n.board_holes_across / 2) - N.BOARD_PILOT / 2 - N.CHAMBER / 2
+    reach = P.housing_length + N.BOARD_THICKNESS
+    cup = (N.CHAMBER - N.CUP_DIAMETER) / 2
+    ok = 0.5 <= n.air_gap <= 3.0 and wall >= 1.2 and reach <= k.foot_leg and cup >= 1.0
+    out.append(Result("encoder: sensor", ok,
+                      f"magnet {n.air_gap:g} mm from the sensor (0.5 to 3 allowed); {wall:.2f} mm of plastic round the board's screws; {cup:.2f} mm round the magnet cup; "
+                      f"the board's back {reach:.1f} mm off the side plate, inside the foot's {k.foot_leg:g} mm"))
+    e = N.angle_error(p)
+    out.append(Result("encoder: angle error", e.as_built < e.hall,
+                      f"limits, in electrical degrees: {e.trued:.1f} with the pulleys trued, {e.as_built:.1f} as built ({100 * e.loss(e.as_built):.1f} % of the force); "
+                      f"Hall sensors alone {e.hall:g} ({100 * e.loss(e.hall):.0f} %)"))
+    return out
+
+
+def check_encoder_interference(p: Params) -> list[Result]:
+    floor = _clean(A.with_encoder(A.floor_group(p), p))
+    own = [q for q in floor if q.name.startswith("encoder_")]
+    rest = [q for q in floor if q not in own]
+    hits = checks.interferences(own + [q for q in rest if q.name in ("motor", "side_plate_other")], tolerance=0.05, skip=N.THREADED)
+    hits += checks.cross_interferences(own, [q for q in rest if q.name not in ("motor", "side_plate_other")], tolerance=0.05)
+    return [Result("nothing overlaps, encoder drive", not hits, f"{len(own)} parts of the drive against {len(rest)} others; overlaps: {_fmt(hits)}")]
+
+
 def check_drawings(p: Params, folder, kind: str = "steel") -> list[Result]:
     """Read the DXF files back: right size, in millimetres, and the right number of holes."""
     out = []
-    expect = {"side_plate": 3, "rack_rail": 4, "rack_back_bar": 2, "enclosure_plate": len(E.holes(p)), "controller_bar": 2}
+    expect = {"side_plate": 3, "side_plate_encoder": 6, "rack_rail": 4, "rack_back_bar": 2, "enclosure_plate": len(E.holes(p)), "controller_bar": 2}
     for name, (sk, _, _, _) in drawings.sketches(p, kind).items():
         got = drawings.read_back(folder / f"{name}.dxf")
         bb = sk.bounding_box()
@@ -289,7 +351,8 @@ def check_drawings(p: Params, folder, kind: str = "steel") -> list[Result]:
 
 def run(p: Params, drawings_folder=None, log=None, aluminium_folder=None) -> list[Result]:
     results = []
-    steps = [check_fit, check_parts, check_flat, check_clearances, check_loads, check_interference, check_enclosure, check_enclosure_interference]
+    steps = [check_fit, check_parts, check_flat, check_clearances, check_loads, check_interference, check_enclosure, check_enclosure_interference,
+             check_encoder, check_encoder_interference]
     for step in steps:
         got = step(p)
         results += got

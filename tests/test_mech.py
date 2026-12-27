@@ -237,7 +237,7 @@ def test_plate_slot_fits_the_axle(cad, p, L):
 
 def test_drawings(cad, p, L, tmp_path):
     made = cad.drawings.write(p, tmp_path)
-    assert {m.name for m in made} == {f"{n}.{e}" for n in ("side_plate", "rack_rail", "rack_back_bar") for e in ("dxf", "svg")}
+    assert {m.name for m in made} == {f"{n}.{e}" for n in ("side_plate", "side_plate_encoder", "rack_rail", "rack_back_bar") for e in ("dxf", "svg")}
     plate = cad.drawings.read_back(tmp_path / "side_plate.dxf")
     assert plate["units"] == 4                                      # millimetres
     assert plate["size"] == pytest.approx((p.cradle.plate_width, L.plate_height), abs=0.01)
@@ -265,7 +265,12 @@ def test_jigs_mark_where_the_holes_are(cad, p, L):
         (round(w / 2 - k.joint_spacing / 2, 2), round(h - k.joint_height, 2)), (round(w / 2 + k.joint_spacing / 2, 2), round(h - k.joint_height, 2)),
         (round(w / 2, 2), round(h - L.slot_hole_z, 2)), (round(w / 2 + L.keeper_x, 2), round(h - L.keeper_z, 2)),
     ])
-    assert guides == expect
+    # and the row of three for the optional encoder drive
+    from cablemech import encoder
+
+    extra = sorted((round(w / 2 + x, 2), round(h - z, 2)) for x, z, _, _ in encoder.plate_holes(p))
+    assert len(extra) == 3 and not set(extra) & set(expect)
+    assert guides == sorted(expect + extra)
     # the foot jig works from both ends: its two holes are mirror images about its middle
     foot = cad.jigs.jig_foot(p)
     ys = [y for _, y in guide_holes(foot)]
@@ -318,8 +323,11 @@ def test_build_writes_everything(cad, root, tmp_path):
                  "assembly_rack.step", "report.md",
                  "aluminium/enclosure_plate.dxf", "aluminium/enclosure_plate.svg", "aluminium/enclosure_plate.step", "aluminium/controller_bar.dxf",
                  "print/cover_lower.stl", "print/cover_upper.stl", "print/board_tray.stl", "print/joint_block.stl", "print/wall_spacer.stl",
-                 "print/cover_lower.3mf", "print/cover_upper.3mf", "print/enclosure_parts.3mf", "assembly_enclosure.step"):
+                 "print/cover_lower.3mf", "print/cover_upper.3mf", "print/enclosure_parts.3mf", "assembly_enclosure.step",
+                 "steel/side_plate_encoder.dxf", "print/encoder_hub_pulley.stl", "print/encoder_small_pulley.stl", "print/encoder_housing.stl",
+                 "print/encoder.3mf", "assembly_encoder.step"):
         assert (out / name).stat().st_size > 500, name
     report = (out / "report.md").read_text()
     assert "FAIL" not in report and "passed" in report
     assert "## Electronics enclosure" in report and "### Holes in the plate" in report and "| cover | 8 | M4 tapped |" in report
+    assert "## Encoder drive (optional)" in report and "set the controller's encoder ratio to 4" in report

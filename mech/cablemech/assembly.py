@@ -5,6 +5,8 @@ they sit in use.  ``floor_group`` is the cradle screwed to a wooden floor; ``rac
 same cradle on the rails of the rack clamp, in the same frame (x up the upright, z away from it);
 ``upright_pose`` turns that so the upright stands.
 
+``with_encoder`` adds the optional belt-driven angle sensor to a cradle group.
+
 ``enclosure_group`` is the electronics on their plate under the cover, in the enclosure's own
 frame (x across, y up, z out of the plate); ``enclosure_rack_group`` and ``enclosure_wall_group``
 add what it hangs on.  ``machine_group`` is the motor low on an upright with the enclosure above
@@ -23,6 +25,7 @@ from . import cradle, jigs, rack, standins as S
 from . import drum as D
 from . import electronics as X
 from . import enclosure as E
+from . import encoder as N
 from . import layout as LY
 from .params import Params
 
@@ -40,13 +43,16 @@ class Placed:
 QUANTITY = {"drum": 1, "side_plate": 2, "foot": 2, "rack_rail": 2, "rack_back_bar": 2, "rack_pad": 4,
             "jig_plate": 1, "jig_foot": 1, "jig_bar": 1, "gauge_slot": 1,
             "enclosure_plate": 1, "controller_bar": 1, "cover_lower": 1, "cover_upper": 1,
-            "board_tray": 1, "joint_block": 1, "joint_cap": 1, "wall_spacer": 4}
+            "board_tray": 1, "joint_block": 1, "joint_cap": 1, "wall_spacer": 4,
+            **{name: 1 for name in N.PARTS}}
 PRINTED = ("rack_pad", "jig_plate", "jig_foot", "jig_bar", "gauge_slot",
-           "cover_lower", "cover_upper", "board_tray", "joint_block", "joint_cap", "wall_spacer")
+           "cover_lower", "cover_upper", "board_tray", "joint_block", "joint_cap", "wall_spacer", *N.PARTS)
 STEEL = ("side_plate", "foot", "rack_rail", "rack_back_bar")
 ALUMINIUM = ("enclosure_plate", "controller_bar")
 #: Parts of the electronics enclosure (the rest belong to the drum and the motor's mounts).
 ENCLOSURE = ALUMINIUM + ("cover_lower", "cover_upper", "board_tray", "joint_block", "joint_cap", "wall_spacer")
+#: Parts of the optional encoder drive.
+ENCODER = tuple(N.PARTS)
 
 
 def part(p: Params, name: str):
@@ -78,6 +84,8 @@ def part(p: Params, name: str):
         return E.joint_cap()
     if name == "wall_spacer":
         return E.spacer(p)
+    if name in N.PARTS:
+        return N.PARTS[name](p)
     return jigs.JIGS[name](p)
 
 
@@ -131,6 +139,18 @@ def cradle_group(p: Params) -> list[Placed]:
         y_face = y_in + side * t
         out.append(Placed(f"keeper_{name}", S.bolt((L.keeper_x, y_face, L.keeper_z), (L.keeper_x, y_face - side * (t - 0.3), L.keeper_z), k.keeper), "screw", False))
     return out
+
+
+def with_encoder(parts: list[Placed], p: Params) -> list[Placed]:
+    """A cradle group with the encoder drive added: the side plate away from the drum gets its
+    three extra holes, and the pulleys, belt, housing and sensor go on."""
+    L, t = LY.layout(p), p.cradle.plate_thickness
+    out = []
+    for q in parts:
+        if q.name == "side_plate_other":
+            q = Placed(q.name, Pos(0, L.y_plate_other - t, 0) * N.side_plate(p), q.color, q.made)
+        out.append(q)
+    return out + [Placed(name, shape, colour, made) for name, shape, colour, made in N.placed(p)]
 
 
 def floor_group(p: Params, wraps: float | None = None) -> list[Placed]:

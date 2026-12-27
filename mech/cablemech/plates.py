@@ -1,5 +1,5 @@
 """Print plates for the printed parts: the jigs on one, the rack pads on another, each half of the
-enclosure's cover on its own, and the enclosure's small parts together.
+enclosure's cover on its own, the enclosure's small parts together, and the encoder drive's parts.
 
 Every part lies the way it prints (flat, lips up; the cover front down).  Parts go in rows across
 the bed.
@@ -25,6 +25,7 @@ PLATES = (
     ("cover_lower", "lower half of the enclosure's cover, front down", {"cover_lower": 1}),
     ("cover_upper", "upper half of the enclosure's cover, front down", {"cover_upper": 1}),
     ("enclosure_parts", "board tray, joint block and its cap, wall spacers", {"board_tray": 1, "joint_block": 1, "joint_cap": 1, "wall_spacer": 4}),
+    ("encoder", "the encoder drive: two pulleys, bearing housing, magnet cup, three spacers", {name: 1 for name in A.ENCODER}),
 )
 SETTINGS = {"layer_height": "0.2", "perimeters": "3", "fill_density": "25%"}
 

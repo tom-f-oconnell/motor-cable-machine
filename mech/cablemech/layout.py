@@ -70,6 +70,7 @@ class Layout:
     y_plate_other: float          # inner face of the other plate (negative)
     y_end_drum: float             # axle ends
     y_end_other: float
+    y_disc: float                 # face a brake disc bolts to, on the other side (negative)
     nut_engagement_drum: float    # thread left for the axle nuts
     nut_engagement_other: float
     y_cord_first: float
@@ -181,7 +182,7 @@ def layout(p: Params) -> Layout:
         z_groove_first=z_first, z_groove_last=z_first - helix,
         y_seat=y_seat, y_lock=y_lock, y_drum0=y0, y_drum1=y1, spacer_washers=n_spacer, spacer=spacer,
         gap_plate=y_plate - y1, y_plate_drum=y_plate,
-        y_plate_other=-y_lock, y_end_drum=y_end, y_end_other=-(y_lock + m.stickout_other_side),
+        y_plate_other=-y_lock, y_end_drum=y_end, y_end_other=-(y_lock + m.stickout_other_side), y_disc=-(y_lock - m.disc_face_to_locknut),
         nut_engagement_drum=min(k.axle_nut, y_end - held),
         nut_engagement_other=min(k.axle_nut, y_lock + m.stickout_other_side - other_held),
         y_cord_first=y0 + z_first, y_cord_last=y0 + z_first - helix,

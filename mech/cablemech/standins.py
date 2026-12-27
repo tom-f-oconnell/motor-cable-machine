@@ -34,8 +34,9 @@ def motor_shell(p: Params, L: LY.Layout):
     face = min(half, L.y_seat - 0.5)                    # the cover next to the freewheel thread
     thread = LY.FREEWHEEL_THREAD_DIAMETER / 2 - 0.05
     hub = m.axle_diameter / 2 + 3.0
+    disc = (p.motor.disc_bolt_circle + 14.0) / 2          # the boss a brake disc bolts to
     profile = [
-        (hub, -half - 12.0), (29.0, -half - 12.0), (29.0, -half), (r - 12.0, -half), (r, -half + 6.0),
+        (hub, L.y_disc), (disc, L.y_disc), (disc, -half), (r - 12.0, -half), (r, -half + 6.0),
         (r, face - 6.0), (r - 12.0, face), (thread, face), (thread, L.y_seat + m.thread_length), (hub, L.y_seat + m.thread_length),
     ]
     return Pos(0, 0, L.axle_height) * along_y(revolve_rz(profile))
@@ -54,7 +55,7 @@ def axle(p: Params, L: LY.Layout):
     nut_r = m.locknut_diameter * math.sqrt(3) / 4      # across flats, for a hexagon that wide across corners
     nuts = [hex_y(2 * nut_r, L.y_lock - 9.0, L.y_lock, 0.0, L.axle_height), hex_y(2 * nut_r, -L.y_lock, -L.y_lock + 9.0, 0.0, L.axle_height)]
     sleeves = [cyl_y(m.axle_diameter / 2 + 3.0, L.y_seat + m.thread_length - 0.5, L.y_lock - 9.0, 0.0, L.axle_height),
-               cyl_y(m.axle_diameter / 2 + 3.0, -L.y_lock + 9.0, -m.shell_width / 2 - 11.5, 0.0, L.axle_height)]
+               cyl_y(m.axle_diameter / 2 + 3.0, -L.y_lock + 9.0, L.y_disc + 0.5, 0.0, L.axle_height)]
     return bar + nuts + sleeves
 
 

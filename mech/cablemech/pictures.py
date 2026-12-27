@@ -17,6 +17,7 @@ from . import assembly as A
 from . import cradle, render
 from . import drum as D
 from . import enclosure as E
+from . import encoder as N
 from . import layout as LY
 from .params import Params
 
@@ -248,6 +249,78 @@ def machine(p: Params, out: Path) -> Path:
     ]), out / "preview_machine.png")
 
 
+# ----------------------------------------------------------------------
+# encoder drive
+def _encoder_parts(p: Params):
+    """The cradle on a floor with the encoder drive, without the floor and its screws."""
+    return [q for q in A.with_encoder(A.floor_group(p), p) if q.name != "floor" and not q.name.startswith(("floor_screw", "cord_"))]
+
+
+def encoder(p: Params, out: Path) -> Path:
+    """The belt drive from the disc-brake side, with the side plate and foot on that side taken away."""
+    from cad_build.geom import box
+
+    L, P, n = LY.layout(p), N.plan(p), p.encoder
+    h, zs = L.axle_height, P.z_shaft
+    y = lambda u: L.y_disc - u   # noqa: E731
+    # only the middle of the motor's side cover, so that the drive fills the picture
+    near = box(-98.0, 98.0, y(P.u_board + 30.0), y(-19.0), zs - 48.0, h + 60.0)
+    parts = []
+    for q in _encoder_parts(p):
+        if q.name.startswith("encoder_"):
+            parts.append(q)
+        elif q.name in ("motor", "axle"):
+            parts.append(A.Placed(q.name, q.shape & near, q.color, q.made))
+    em = render.meshes(parts, 0.06, 0.25)
+    shot = render.Shot([em], view_dir=(-0.8, 1.0, -0.4), size=(1500, 1150), top=70, side=350)
+    return render.save(shot.draw(em, "Encoder drive, from the disc-brake side (side plate and foot not shown)", "", [
+        (f"large pulley, {n.hub_teeth} teeth, printed:\nsix M5 screws where a brake disc goes", (-P.hub_pitch / 2 * 0.72, y(P.hub_thickness), h + P.hub_pitch / 2 * 0.62)),
+        ("the axle does not turn", (0, L.y_end_other + 4, h)),
+        (f"belt: 2 mm pitch, 6 mm wide,\n{n.belt_teeth} teeth", (-P.hub_pitch / 4 - 3.5, y(n.flange + n.face / 2), (h + zs) / 2 + 6)),
+        (f"small pulley, {n.sensor_teeth} teeth, printed", (-P.small_flange / 2, y(P.small_thickness - 1.0), zs)),
+        ("spacer that goes through\nthe side plate", (0, y((P.small_thickness + P.u_plate_out) / 2), zs + 3.5)),
+        ("housing with two 625 bearings:\ntwo M6 screws in slots hold it\nto the side plate", (n.screw_dx + 4.0, y(P.u_plate_out + n.base), zs + 9)),
+        ("AS5047P board facing a magnet\non the end of the shaft", (6, y(P.u_board + 1.6), zs + 14)),
+        ("middle of the motor's side cover", (70, y(-17.5), h + 45)),
+    ]), out / "preview_encoder.png")
+
+
+def encoder_section(p: Params, out: Path) -> Path:
+    """Cut through the sensor's shaft: what is on it, in order."""
+    from cad_build.geom import box
+
+    L, P, n, k = LY.layout(p), N.plan(p), p.encoder, p.cradle
+    zs = P.z_shaft
+    y = lambda u: L.y_disc - u   # noqa: E731
+    near = box(-60.0, 60.0, y(P.u_board + 12.0), y(-14.0), zs - 34.0, zs + 34.0)
+    parts = []
+    for q in _encoder_parts(p):
+        if q.name in ("side_plate_other", "encoder_belt"):
+            parts.append(A.Placed(q.name, q.shape & near, q.color, q.made))
+        elif q.name.startswith("encoder_") and q.name != "encoder_hub_pulley" and "hub_screw" not in q.name:
+            parts.append(q)
+    cm = render.meshes(parts, 0.03, 0.15)
+    shot = render.Shot([cm], view_dir=(-1.0, 0.0, 0.0), size=(1500, 1000), top=70, side=330)
+    canvas = Image.new("RGB", shot.size, "white")
+    canvas.paste(shot.render(cm, clip=((0, 0, 0), (1, 0, 0))), (0, shot.top))
+    stack = P.u_bearing_a + N.BEARING[2]
+    marks = [
+        (f"small pulley, printed:\nthe M5 x {P.shaft_screw:g} screw cuts\nits own thread in it", (0, y(4.0), zs + 5.5)),
+        ("belt", (0, y(n.flange + n.face / 2), zs - P.small_outer / 2 - 0.6)),
+        ("printed spacer through\nthe 11 mm hole in the side plate", (0, y((P.small_thickness + P.u_plate_out) / 2 + 1.0), zs + 3.1)),
+        ("side plate", (0, y(P.u_plate_in + k.plate_thickness / 2), zs + 22)),
+        ("two 625 bearings, a printed ring\nand a printed spacer between them", (0, y(stack + n.bearing_gap / 2), zs + 7.2)),
+        ("housing, printed: it slides\nup and down to tension the belt", (0, y(P.u_plate_out + 14.0), zs - 11.5)),
+        ("head of the screw, and the\nprinted cup that holds the magnet", (0, y(P.u_head + 1.8), zs + 5.3)),
+        ("magnet, 6 x 2.5 mm", (0, y(P.u_magnet - 1.2), zs)),
+        (f"sensor, {n.air_gap:g} mm from the magnet", (0, y(P.u_board - n.chip_height / 2), zs - 1.5)),
+        ("AS5047P adapter board\non four pads", (0, y(P.u_board + 0.8), zs + 9.5)),
+    ]
+    ImageDraw.Draw(canvas).text((18, 12), "Cut through the sensor's shaft (the motor is to the right)", fill=(20, 20, 20), font=ImageFont.load_default(size=27))
+    render.draw_callouts(canvas, [(t, shot.px(pt), INK) for t, pt in marks], top=shot.top)
+    return render.save(canvas, out / "preview_encoder_section.png")
+
+
 PICTURES = {
     "preview_drum.png": drum,
     "preview_floor.png": floor,
@@ -261,6 +334,8 @@ PICTURES = {
     "preview_enclosure_cover.png": enclosure_cover,
     "preview_enclosure_plate.png": enclosure_plate,
     "preview_machine.png": machine,
+    "preview_encoder.png": encoder,
+    "preview_encoder_section.png": encoder_section,
 }
 
 

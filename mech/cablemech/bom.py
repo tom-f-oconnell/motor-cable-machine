@@ -6,6 +6,7 @@ import math
 
 from . import electronics as X
 from . import enclosure as E
+from . import encoder as N
 from . import layout as LY
 from .params import Params
 
@@ -47,6 +48,11 @@ def hardware_rack(p: Params) -> list[tuple[str, int, str]]:
         (f"M10 x {short:g} bolt with nut and two washers (or 3/8\"-16 x {math.ceil(short / 25.4 * 4) / 4:g}\")", 4, "feet to rails"),
         ("Rack pin or bolt that fits the upright's holes", 1, "a stop beyond the clamp, on the side the cord pulls it towards"),
     ]
+
+
+def hardware_encoder(p: Params) -> list[tuple[str, int, str]]:
+    """What the optional encoder drive takes."""
+    return N.hardware(p)
 
 
 def loads_torque(which: str) -> str:

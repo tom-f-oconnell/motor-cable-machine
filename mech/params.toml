@@ -26,6 +26,14 @@ thread_length = 9.0
 # Widest thing on the axle between the freewheel thread and the locknut face (across the
 # corners of the locknut, usually).  It has to pass through the drum's bore.
 locknut_diameter = 26.0
+# Disc-brake side, for the encoder drive only (leave alone if you do not fit one).  From the
+# face a brake disc bolts to, to the outer face of the locknut on that side; how deep the six
+# M5 threads are; and the widest thing that stands out of that face round the axle.
+disc_face_to_locknut = 15.0
+disc_thread_depth = 8.0
+disc_boss_diameter = 30.0
+# Pairs of magnet poles (46 magnets is 23 pairs).
+pole_pairs = 23
 
 [adapter]
 # Threaded disc adapter (freewheel thread to six M5 holes on a 44 mm circle).
@@ -130,3 +138,21 @@ spacer = 12.0
 mains_cable = 9.5
 motor_cable = 12.0
 signal_cable = 7.0
+
+[encoder]
+# Optional belt drive for an angle sensor: see "Encoder drive" in the README of this folder.
+# Teeth of the pulley on the hub and of the small one on the sensor's shaft.  Pole pairs x
+# sensor_teeth / hub_teeth must be a whole number (23 x 20 / 115 = 4): that number is the
+# "encoder ratio" to give the controller.
+hub_teeth = 115
+sensor_teeth = 20
+# Closed belt, 2 mm pitch ("GT2" or "2GT"), 6 mm wide: 140 teeth is a 280 mm belt.
+belt_teeth = 140
+# Added to the tooth grooves all round.  Raise it if the belt does not seat in a printed pulley.
+tooth_clearance = 0.08
+# How far the bearing housing can slide either way to tension the belt.
+travel = 1.8
+# Sensor board (ams AS5047P-TS_EK_AB): hole spacing along its length and across it.  The second
+# is scaled from the manual's drawing: check it against your board.
+board_holes_along = 11.0
+board_holes_across = 17.0

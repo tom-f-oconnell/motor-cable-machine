@@ -2,8 +2,8 @@
 
 Each drawing has the part's lower left corner at (0, 0) and holds nothing but lines to cut along:
 the outline and the holes, as true lines, arcs and circles.  Holes are drawn at their nominal size.
-Holes that get a thread are drawn as their tap drill: the keeper hole of the side plate (5 mm for
-M6), and in the enclosure's plate 2.5 mm for M3, 3.3 mm for M4 and 4.2 mm for M5.
+Holes that get a thread are drawn as their tap drill: the keeper hole of the side plate and the
+two for the encoder's housing (5 mm for M6), and in the enclosure's plate 2.5 mm for M3, 3.3 mm for M4 and 4.2 mm for M5.
 
 The steel outlines are what the printed jigs mark when the parts are made by hand.  The two
 aluminium parts of the enclosure are kept apart (``kind="aluminium"``): another material, and
@@ -18,7 +18,7 @@ from build123d import Circle, ExportDXF, ExportSVG, Pos, Rectangle, Unit
 from build123d.exporters import ColorIndex
 from cad_build.flat import Flat
 
-from . import cradle, enclosure, layout as LY, rack
+from . import cradle, encoder, enclosure, layout as LY, rack
 from .params import Params
 
 
@@ -44,6 +44,8 @@ def sketches(p: Params, kind: str = "steel") -> dict:
     stock = f"{t:g} mm ({t / 25.4:.3g} in) mild steel, A36 or 1018"
     return {
         "side_plate": (Pos(k.plate_width / 2, 0) * cradle.plate_sketch(p), t, stock, 2),
+        # in place of one side_plate, for the optional encoder drive: three more holes
+        "side_plate_encoder": (Pos(k.plate_width / 2, 0) * encoder.plate_sketch(p), t, stock, 1),
         "rack_rail": (flat_sketch(rack.rail(p)), t, stock, 2),
         "rack_back_bar": (flat_sketch(rack.back_bar(p)), t, stock, 2),
     }

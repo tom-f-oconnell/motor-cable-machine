@@ -1,9 +1,10 @@
-# Drum, motor mounts and electronics enclosure
+# Drum, motor mounts, electronics enclosure and encoder drive
 
 CAD for the mechanical parts of the cable machine: the cord drum, a cradle that holds the hub motor
-by its axle, two bases for the cradle (a wooden floor, or the upright of a squat rack), and an
+by its axle, two bases for the cradle (a wooden floor, or the upright of a squat rack), an
 [enclosure](#electronics-enclosure) for the controller, the supply, the clamp and the brake
-resistor. The parts are parametric (build123d, with
+resistor, and an optional [belt drive for an angle sensor](#encoder-drive-optional). The parts are
+parametric (build123d, with
 [cad-build](https://github.com/tom-f-oconnell/cad-build) and
 [cad-render](https://github.com/tom-f-oconnell/cad-render)): edit `params.toml`, run `make mech`
 from the top of the repository, and `mech/out/` gets STEP, STL and DXF files, print plates, pictures
@@ -431,6 +432,196 @@ of the time. And the supply's derating curve is drawn for the supply lying flat,
 base is vertical. If either bothers you, `enclosure.thermostat_strip` moves the resistor up, at
 the price of a longer plate and cover.
 
+## Encoder drive (optional)
+
+![The belt drive seen from the disc-brake side](docs/preview_encoder.png)
+
+The motor's Hall sensors give 138 edges a turn, one every 1.9 mm of cord. At low speed the
+controller knows the rotor's angle only to the nearest edge, so the force is up to 13 % low
+between edges, and it shows as a fine notchiness in slow movement. An angle sensor takes that
+away. It does not make the force exact: to trust the force to a few percent, measure it (see
+"Force feedback from a scale" in the top README). Build this only if slow movement feels notchy
+to you.
+
+### Why a belt, and why two sizes of pulley
+
+The axle of a hub motor is fixed and the shell turns round it, so a magnet cannot sit on the end
+of the axle as it does on other motors. The one free place on the shell is the mount for a brake
+disc. A printed pulley is bolted there, and a belt turns a small pulley on a short shaft that
+goes through the side plate. The magnet is on the outer end of that shaft, in front of the
+sensor.
+
+This motor has 23 pairs of poles, so the controller needs the angle 23 times more exactly than
+the wheel shows it. A sensor that turned once per turn of the motor would be up to 18 electrical
+degrees out at its data-sheet limit of 0.8 degrees, which costs 5 % of the force. So the sensor
+is geared up. With 115 teeth on the hub and 20 on the sensor it turns 5.75 times per turn of the
+motor, and its error counts 4 times instead of 23.
+
+The tooth numbers are not free. One turn of the sensor has to be a whole number of turns of the
+motor's field, or the controller loses the angle each time the sensor passes zero:
+pole pairs × sensor teeth / hub teeth must be a whole number. That number is the "encoder ratio"
+the controller is given. Two combinations work with a 20-tooth pulley and a common belt:
+
+| Hub pulley | Sensor pulley | Belt | Shafts apart | Encoder ratio |
+|---|---|---|---|---|
+| 115 teeth | 20 teeth | 140 teeth (280 mm) | 65.4 mm | 4 |
+| 92 teeth | 20 teeth | 125 teeth (250 mm) | 64.9 mm | 5 |
+
+The first is the default. `params.py` refuses numbers that do not divide.
+
+What is left, as limits and not as measurements:
+
+| | Angle error, electrical degrees | Force missing at the worst point |
+|---|---|---|
+| Hall sensors alone, at a standstill | 30 | 13 % |
+| This drive, pulleys trued to 0.1 mm | 6.8 | 0.7 % |
+| This drive, nothing trued, magnet 0.5 mm off centre | 13.8 | 2.9 % |
+
+Each 0.1 mm that either pulley runs out of true adds 3.6 electrical degrees, which is why step 4
+below is worth the ten minutes. What remains changes smoothly over a turn of the drum, not every
+1.9 mm.
+
+### Measure the disc side of your motor
+
+| Measure | Parameter | Assumed | Why it matters |
+|---|---|---|---|
+| From the face a brake disc bolts to, to the outer face of the locknut on that side | `disc_face_to_locknut` | 15 | both pulleys and the belt live in this gap; 13 is the least |
+| Depth of the six M5 threads | `disc_thread_depth` | 8 | length of the screws that hold the large pulley |
+| Widest thing that stands out of that face round the axle | `disc_boss_diameter` | 30 | the large pulley's bore clears it by 1 mm all round |
+| Magnets on the rotor, divided by two | `pole_pairs` | 23 | decides which tooth numbers work |
+
+And look at two things:
+
+* **The side cover.** Lay a straightedge across the disc face. Out to 75 mm from the axle the
+  cover has to stay behind it, as it must for a brake disc. Nothing of the drive reaches past that
+  face.
+* **The cable.** If it leaves the axle on this side, it has to come out beyond the side plate, not
+  between the plate and the hub, where the belt runs.
+* **Room behind the disc face**, 65 mm below the axle, where a brake caliper would reach in. With
+  8 mm or more there the belt can be passed round the end of the small pulley (step 5 below). With
+  less, use the other way given under that step.
+
+### Parts
+
+Printed, from `out/print/encoder.3mf`, all without supports:
+
+| Part | What it is | Notes |
+|---|---|---|
+| `encoder_hub_pulley` | 115 teeth, 75.7 mm across, 8.5 mm thick | flange down; that face goes on the hub |
+| `encoder_small_pulley` | 20 teeth, two flanges, 11.4 mm long | print it solid; the screw cuts its own thread in it |
+| `encoder_housing` | 62 × 26 × 26.5 mm | foot down; two bearings go in from underneath |
+| `encoder_magnet_cup` | 12.5 mm across | magnet's hole down |
+| `encoder_sleeve`, `encoder_spacer`, `encoder_ring` | three small tubes | print a few of each |
+
+Use PETG or ASA. The large pulley is bolted to the motor, which gets warm, and PLA softens. Print
+the pulleys with layers of 0.15 mm or less. Then wrap the belt round each: its teeth should drop
+into the grooves without being pressed. If they do not, raise `encoder.tooth_clearance` (0.08) and
+print again.
+
+To buy (the report lists them with the lengths that follow from your parameters):
+
+| Item | Qty | Notes |
+|---|---|---|
+| ams AS5047P adapter board, AS5047P-TS_EK_AB | 1 | comes with its 6 × 2.5 mm magnet; about $17 |
+| Closed belt, 2 mm pitch (sold as GT2 or 2GT), 6 mm wide, 140 teeth (280 mm) | 1 | |
+| Ball bearing 625ZZ, 5 × 16 × 5 mm | 2 | |
+| M5 × 35 hexagon head screw, threaded all the way, stainless (A2) | 1 | the shaft; stainless because the magnet sits on its head |
+| M5 × 16 button head screw | 6 | large pulley to hub |
+| M6 × 16 socket head screw with washer | 2 | housing to side plate |
+| M2.5 × 8 self-tapping screw | 4 | board to housing |
+| Six-core screened cable | 1 | sensor to controller |
+
+### Three more holes in one side plate
+
+Only in the plate away from the drum. The jig for the side plates marks them: they are the row of
+three level with the V in the jig's free edge.
+
+* One 11 mm hole in the middle of the width, 90.4 mm from the top end (65.4 mm below the axle).
+* Two 5 mm holes tapped M6, level with it, 23 mm either side.
+
+If you have the plates cut, `out/steel/side_plate_encoder.dxf` is the plate with these holes; order
+one of it and one plain `side_plate`. The holes leave the plate at 2.4 MPa in bending where it had
+2.1.
+
+### Putting it together
+
+![Cut through the sensor's shaft](docs/preview_encoder_section.png)
+
+Do steps 1 to 3 before the motor goes into the cradle.
+
+1. Press one bearing into the housing from its foot, then the ring and the short spacer together,
+   then the other bearing. The last one ends flush with the foot.
+2. Hold the housing on the outside of the side plate with the two M6 screws in the middle of their
+   slots, finger tight. The side plate keeps the bearings in.
+3. From the inside, put the long spacer into the 11 mm hole and hold the small pulley against it,
+   sloping flange towards the plate. From the outside, pass the M5 screw through the bearings and
+   both spacers and turn it into the pulley until everything is drawn up and nothing rattles. It
+   is a thread in plastic: stop there.
+4. Bolt the large pulley to the hub, flange against the hub, with the six button head screws,
+   thread-locking fluid and 2 N m. Then true it: hold a pointer close to the teeth, turn the motor
+   by hand, and tap the pulley until the gap stays the same all the way round (a sheet of paper is
+   0.1 mm). Tighten again.
+5. Hang the belt on the large pulley and lower the motor into its slots. Before the axle seats,
+   pass the bottom of the belt round the free end of the small pulley, so that it runs under it
+   between the flanges.
+
+   If the motor's cover is too close for that: take the M5 screw and the small pulley off again
+   (the thread is cut now), seat the motor, loop the belt round the loose pulley, hold the pulley
+   up to the long spacer from the inside, and turn the screw back in from the outside. A hand on
+   the motor keeps the pulley from turning, through the belt.
+6. Push the housing down until the belt has no slack, and tighten the M6 screws. Snug is enough.
+   A tight belt only loads the printed parts.
+7. Press the cup onto the head of the M5 screw and glue the magnet into it. It does not matter
+   which way round the magnet is.
+8. Set the board for a 3.3 V supply (its manual: move the 0 Ω link from R1 to R2), solder the
+   cable to it, and screw it to the four pads with the sensor towards the magnet and the header
+   end up. The magnet ends up 1.5 mm from the sensor; the manual allows 0.5 to 3 mm, and 0.5 mm off
+   centre.
+
+Keep the motor's cable away from the sensor, and leave the motor's own temperature wire connected.
+
+### Wiring and settings
+
+| Board | Controller | |
+|---|---|---|
+| 3V3 | 3.3 V | from the COMM connector if the Hall connector only has 5 V |
+| GND | GND | |
+| CLK | Hall 1 | |
+| MISO | Hall 2 | |
+| CSn | Hall 3 | |
+| MOSI | 3.3 V | join it to 3V3 at the board |
+
+That is how the VESC firmware reads this sensor: with the three Hall inputs, in software
+(`encoder/encoder_cfg.c`). The motor's three Hall wires stay unconnected. Once the board is set for
+3.3 V, do not feed it 5 V.
+
+**A ready-made Flipsky probably needs a change inside first.** Flipsky puts filters on the Hall
+inputs that are too slow for this sensor. Its own guides for the
+[75200 and 75200 Pro V2.0](https://flipsky.net/blogs/vesc-tool/fsesc-75200-encoder-wiring-settings)
+and the 75300 say to take off the three 10 nF capacitors on H1 to H3 and to replace the three
+2.2 kΩ resistors with links, and show where they are. There seems to be no such guide for the
+75100, though its manual lists the AS5047 as supported. Expect the same change, and ask Flipsky
+for the picture before you open the case. Their guides also name the pins the other way round (H1 as chip select, H3 as
+clock). If the sensor is not found, swap those two wires. The `cmdrive` board has its own ENCODER
+connector and needs no change.
+
+In VESC Tool, with the cord off the drum and the drum free to turn:
+
+1. Motor Settings > General: Sensor Port Mode "AS5047 Encoder (SPI)". Write.
+2. Motor Settings > FOC > Encoder: run the detection. It turns the motor slowly and should report
+   a ratio of 4. Apply its offset, ratio and direction. An error here, or another ratio, means the
+   sensor is not being read: check the wiring and the filters.
+3. Motor Settings > FOC > General: Sensor Mode "Encoder". Write.
+4. Turn the drum one turn by hand and watch the rotor position in the real-time data: it should
+   run through its range 5.75 times.
+
+Above the "sensorless ERPM" setting the controller stops using the sensor and follows the motor's
+own voltage, as it does with Hall sensors.
+
+The offset from step 2 belongs to the way the belt sits on its teeth. Run the detection again
+whenever the belt has been off. If the belt ever jumps a tooth the angle is 72 electrical degrees
+out, and the motor pulls weakly and runs warm for its force: that is the sign to run it again.
+
 ## What is checked, and what is not
 
 `make mech` fails if any of these does: the drum, spacers, plate and nut fit on the axle; every part
@@ -441,7 +632,10 @@ inside its limit. For the enclosure it also checks that the controller as set fi
 cover's height, that the screws into the supply go no deeper than its data sheet allows, that the
 brake resistor has its 10 mm of air to any plastic, that no screw comes through the plate where it
 lies on the upright, that the cables pass between the mounting screws, and that the ordinary
-session in the table above stays under 25 K.
+session in the table above stays under 25 K. For the encoder drive it checks that the tooth numbers
+divide, that both pulleys fit between the disc face and the side plate, that the screws are the
+right length, that the housing clears the foot and the axle's washer over its whole travel, and
+that the magnet is the right distance from the sensor.
 
 Not checked, and yours to judge:
 
@@ -458,6 +652,9 @@ Not checked, and yours to judge:
   controller's sockets and fins are, the shape of the thermostat's bracket, which holes of a given
   perfboard are plated, and which way the supply's fan blows are not in any of them. Lay the real
   parts on the plate's drawing before you order it.
+* The encoder drive. Whether printed teeth of this size run well, how true the pulleys end up, the
+  disc side of your motor, and the inside of your controller are all untried. The error table is
+  arithmetic from the sensor's data sheet.
 * The enclosure's temperatures (the table above is arithmetic), and its fitness as a box for mains
   wiring. It keeps fingers and dust off, earths the metal and relieves the cables, but it is
   home-made and has been tested against no standard.
@@ -475,6 +672,7 @@ cablemech/rack.py        rails, back bars and pads of the rack clamp
 cablemech/jigs.py        printed marking jigs and the slot gauge
 cablemech/enclosure.py   the electronics enclosure: where everything is, plate, cover, tray, joint block, heat estimate
 cablemech/electronics.py simple shapes for what goes in it (supply, controller, resistor, board, cables, wires)
+cablemech/encoder.py     the optional encoder drive: tooth numbers, pulleys, housing, the extra holes, error figures
 cablemech/standins.py    simple shapes for the other bought parts (motor, adapter, screws, cord, floor, upright)
 cablemech/assembly.py    everything in place: on the floor, on a rack, the enclosure, and both on one upright
 cablemech/verify.py      the checks
@@ -488,5 +686,6 @@ out/                     generated, not in git
 ```
 
 `make mech` installs the CAD tools into `.venv` the first time (no KiCad needed) and takes about
-six minutes, five of them for the pictures (`make mech ARGS=--no-previews` skips them).
-`.venv/bin/python -m pytest tests/test_mech.py tests/test_enclosure.py` runs the tests.
+eight minutes, six of them for the pictures (`make mech ARGS=--no-previews` skips them).
+`.venv/bin/python -m pytest tests/test_mech.py tests/test_enclosure.py tests/test_encoder.py` runs
+the tests.

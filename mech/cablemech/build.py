@@ -19,6 +19,7 @@ from . import assembly as A
 from . import bom, cradle, drawings, jigs, loads, pictures, plates, rack, verify
 from . import drum as D
 from . import enclosure as E
+from . import encoder as N
 from . import layout as LY
 from .params import Params, load
 
@@ -65,6 +66,8 @@ def export_parts(p: Params, out: Path, step: bool, log=print) -> tuple[list[dict
             how = "turned and milled aluminium 6061-T6 (or printed nylon for lower forces)"
         elif name in ENCLOSURE_NOTE:
             how = ENCLOSURE_NOTE[name]
+        elif name in N.NOTES:
+            how = "printed, PETG or ASA: " + N.NOTES[name]
         elif name in A.PRINTED:
             how = "printed: " + (jigs.NOTES[name] if name in jigs.NOTES else "between the clamp bars and the rack's paint")
         else:
@@ -77,7 +80,8 @@ def export_parts(p: Params, out: Path, step: bool, log=print) -> tuple[list[dict
 def export_assemblies(p: Params, out: Path, log=print) -> None:
     """The whole thing as one STEP file per base, to look at in a CAD program (the wound cord left out)."""
     for name, group in (("assembly_floor", A.floor_group(p)), ("assembly_rack", A.upright_pose(A.rack_group(p))),
-                        ("assembly_enclosure", [q for q in A.enclosure_rack_group(p) if not A.is_wire(q)])):
+                        ("assembly_enclosure", [q for q in A.enclosure_rack_group(p) if not A.is_wire(q)]),
+                        ("assembly_encoder", A.with_encoder(A.floor_group(p), p))):
         solids = []
         for q in group:
             if q.name == "cord_wound":
@@ -92,7 +96,7 @@ def export_assemblies(p: Params, out: Path, log=print) -> None:
 def write_report(p: Params, out: Path, rows, results, name: str = "report.md") -> Path:
     L, k, m, d = LY.layout(p), p.cradle, p.motor, p.drum
     lines = [
-        "# Build report: drum, motor mounts and electronics enclosure",
+        "# Build report: drum, motor mounts, electronics enclosure and encoder drive",
         "",
         "Made by `python -m cablemech.build`.  Lengths in millimetres.  Nothing in it has been built or measured: the motor's sizes are the",
         "`[motor]` values in `params.toml`, and the load figures are hand calculations.",
@@ -127,10 +131,10 @@ def write_report(p: Params, out: Path, rows, results, name: str = "report.md") -
         "| Part | Qty | Files | Size | Made from |",
         "|---|---|---|---|---|",
     ]
-    def part_rows(wanted):
+    def part_rows(group):
         got = []
         for r in rows:
-            if (r["name"] in A.ENCLOSURE) != wanted:
+            if ("enclosure" if r["name"] in A.ENCLOSURE else "encoder" if r["name"] in A.ENCODER else "main") != group:
                 continue
             files = ", ".join(f"`{r['folder'] + '/' if r['folder'] != '.' else ''}{f}`" for f in r["files"])
             extra = ""
@@ -141,7 +145,7 @@ def write_report(p: Params, out: Path, rows, results, name: str = "report.md") -
             got.append(f"| {r['name']} | {r['qty']} | {files}{extra} | {sx:.1f} x {sy:.1f} x {sz:.1f} | {r['how']} |")
         return got
 
-    lines += part_rows(False)
+    lines += part_rows("main")
     lines += ["", "`print/jigs.3mf` and `print/rack_pads.3mf` are the printed parts laid out on the bed for PrusaSlicer.",
               "`assembly_floor.step` and `assembly_rack.step` are everything in place, with stand-ins for the bought parts.",
               "", "### Drum", ""]
@@ -160,7 +164,8 @@ def write_report(p: Params, out: Path, rows, results, name: str = "report.md") -
     only = bom.stock(p, rack=False)[0]
     lines += ["", f"Without the rack clamp the flat bar needed is {only[1]:.0f} mm."]
     lines += ["", "## Loads", ""] + loads.report(p)
-    lines += enclosure_report(p, part_rows(True))
+    lines += enclosure_report(p, part_rows("enclosure"))
+    lines += encoder_report(p, part_rows("encoder"))
     if results:
         failed = [r for r in results if not r.ok]
         lines += ["", "## Checks", "", f"{len(results) - len(failed)} of {len(results)} passed.", "", "```"]
@@ -213,6 +218,21 @@ def enclosure_report(p: Params, part_lines: list[str]) -> list[str]:
     lines += ["", f"The two extra back bars take another {2 * (LY.layout(p).back_bar_length + bom.SAW):.0f} mm of the flat bar."]
     lines += ["", "On a wall:", "", "| Item | Qty | For |", "|---|---|---|"]
     lines += [f"| {item} | {qty} | {what} |" for item, qty, what in bom.hardware_enclosure_wall(p)]
+    return lines
+
+
+def encoder_report(p: Params, part_lines: list[str]) -> list[str]:
+    """The report's section on the optional encoder drive."""
+    lines = ["", "## Encoder drive (optional)", ""]
+    lines += [f"- {s}" for s in N.facts(p)]
+    lines += ["", "| Part | Qty | Files | Size | Made from |", "|---|---|---|---|---|"] + part_lines
+    lines += ["", "`print/encoder.3mf` is these parts on the bed; print a few more of the three spacers than you need.",
+              "`assembly_encoder.step` is the cradle on a floor with the drive in place.",
+              "`steel/side_plate_encoder.dxf` is a side plate with the three extra holes, to have cut in place of one `side_plate`.",
+              "", "### Extra holes in one side plate", ""]
+    lines += [f"- {s}" for s in N.plate_features(p)]
+    lines += ["", "### Things to buy for the encoder drive", "", "| Item | Qty | For |", "|---|---|---|"]
+    lines += [f"| {item} | {qty} | {what} |" for item, qty, what in bom.hardware_encoder(p)]
     return lines
 
 

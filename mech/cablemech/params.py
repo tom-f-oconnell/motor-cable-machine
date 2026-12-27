@@ -39,6 +39,15 @@ class Motor:
     thread_length: float = 9.0
     #: Widest thing on the axle between the freewheel thread and the frame (locknut, spacer).
     locknut_diameter: float = 26.0
+    #: Disc-brake side, used only by the encoder drive.  From the face a brake disc bolts to, to
+    #: the outer face of the locknut on that side; the depth of the six M5 threads (on the
+    #: standard 44 mm circle); and the widest thing that stands out of that face round the axle.
+    disc_face_to_locknut: float = 15.0
+    disc_thread_depth: float = 8.0
+    disc_bolt_circle: float = 44.0
+    disc_boss_diameter: float = 30.0
+    #: Pairs of magnet poles: every error in the measured angle counts this many times over.
+    pole_pairs: int = 23
     #: Mass, for the report.
     mass: float = 7.8
 
@@ -266,6 +275,51 @@ class Enclosure:
 
 
 @dataclass
+class Encoder:
+    """Optional belt drive for an angle sensor (encoder.py).
+
+    The sensor is the ams AS5047P adapter board (AS5047P-TS_EK_AB) with the 6 x 2.5 mm magnet
+    it comes with.  The board's sizes are from its manual; the spacing of its holes across the
+    board is scaled from the manual's drawing, so check it against the board.
+    """
+
+    #: Teeth of the pulley on the hub, of the small pulley on the sensor's shaft, and of the
+    #: closed belt (2 mm pitch, "GT2" or "2GT").  One turn of the sensor has to be a whole
+    #: number of turns of the motor's field: pole pairs x sensor_teeth / hub_teeth must be a
+    #: whole number (23 x 20 / 115 = 4).  A 140-tooth belt is the common 280 mm one.
+    hub_teeth: int = 115
+    sensor_teeth: int = 20
+    belt_teeth: int = 140
+    #: Width of the toothed face (for a 6 mm belt), thickness of a flange, and how far it
+    #: stands above the teeth.
+    face: float = 7.5
+    flange: float = 1.0
+    flange_height: float = 1.5
+    #: Added to the tooth grooves all round, for a printed pulley.
+    tooth_clearance: float = 0.08
+    #: Holes in the hub's pulley for the six M5 screws.
+    hub_hole: float = 5.3
+    #: Bearing housing: thickness of its foot, how far its two M6 screws are from the shaft,
+    #: and how far it can slide either way to tension the belt.
+    base: float = 8.0
+    screw_dx: float = 23.0
+    travel: float = 1.8
+    #: Between the two bearings.
+    bearing_gap: float = 8.0
+    #: Between the magnet and the sensor's package (the manual allows 0.5 to 3 mm).
+    air_gap: float = 1.5
+    #: Sensor board: outline, hole pattern (along its length, across it), and how far the
+    #: package stands off the board.
+    board_length: float = 28.0
+    board_width: float = 22.0
+    board_holes_along: float = 11.0
+    board_holes_across: float = 17.0
+    chip_height: float = 1.0
+    magnet_diameter: float = 6.0
+    magnet_thickness: float = 2.5
+
+
+@dataclass
 class Params(ParamSet):
     motor: Motor = field(default_factory=Motor)
     adapter: Adapter = field(default_factory=Adapter)
@@ -280,6 +334,7 @@ class Params(ParamSet):
     resistor: Resistor = field(default_factory=Resistor)
     board: Board = field(default_factory=Board)
     enclosure: Enclosure = field(default_factory=Enclosure)
+    encoder: Encoder = field(default_factory=Encoder)
 
     def validate(self):
         m, a, d, c, k, r = self.motor, self.adapter, self.drum, self.cord, self.cradle, self.rack
@@ -316,6 +371,7 @@ class Params(ParamSet):
         in_range("rack.tube_depth", r.tube_depth, 40.0, 110.0)
         in_range("rack.offset", r.offset, -15.0, 15.0)
         self._validate_enclosure()
+        self._validate_encoder()
         return self
 
     def _validate_enclosure(self):
@@ -361,6 +417,34 @@ class Params(ParamSet):
         in_range("enclosure.mains_cable", e.mains_cable, 6.0, 12.0)
         in_range("enclosure.motor_cable", e.motor_cable, 6.0, 16.0)
         in_range("enclosure.signal_cable", e.signal_cable, 3.0, 9.0)
+
+    def _validate_encoder(self):
+        m, n, k = self.motor, self.encoder, self.cradle
+        in_range("motor.disc_face_to_locknut", m.disc_face_to_locknut, 8.0, m.old / 2 - m.shell_width / 2 - 2.0)
+        in_range("motor.disc_thread_depth", m.disc_thread_depth, 5.0, 15.0)
+        in_range("motor.disc_bolt_circle", m.disc_bolt_circle, 40.0, 50.0)
+        in_range("motor.disc_boss_diameter", m.disc_boss_diameter, m.axle_diameter + 2.0, m.disc_bolt_circle - n.hub_hole - 6.0)
+        in_range("motor.pole_pairs", m.pole_pairs, 4, 40)
+        in_range("encoder.hub_teeth", n.hub_teeth, 88, 190)
+        in_range("encoder.sensor_teeth", n.sensor_teeth, 16, 40)
+        in_range("encoder.belt_teeth", n.belt_teeth, (n.hub_teeth + n.sensor_teeth) // 2 + 30, 400)
+        if (m.pole_pairs * n.sensor_teeth) % n.hub_teeth:
+            raise ValueError(
+                f"encoder: {m.pole_pairs} pole pairs x {n.sensor_teeth} teeth / {n.hub_teeth} teeth is not a whole number, so the sensor "
+                "would lose the motor's angle every time it passed zero; use a hub pulley whose teeth divide evenly")
+        in_range("encoder.face", n.face, 6.5, 12.0)
+        in_range("encoder.flange", n.flange, 0.8, 2.0)
+        in_range("encoder.flange_height", n.flange_height, 1.0, 3.0)
+        in_range("encoder.tooth_clearance", n.tooth_clearance, 0.0, 0.15)
+        in_range("encoder.hub_hole", n.hub_hole, 5.1, 5.6)
+        in_range("encoder.base", n.base, 6.0, 12.0)
+        in_range("encoder.screw_dx", n.screw_dx, 21.0, k.plate_width / 2 - 9.0)
+        in_range("encoder.travel", n.travel, 1.0, 1.8)
+        in_range("encoder.bearing_gap", n.bearing_gap, 5.0, 16.0)
+        in_range("encoder.air_gap", n.air_gap, 1.0, 2.5)
+        in_range("encoder.board_holes_along", n.board_holes_along, 8.0, 16.0)
+        in_range("encoder.board_holes_across", n.board_holes_across, 12.0, 20.0)
+        in_range("encoder.chip_height", n.chip_height, 0.8, 1.4)
 
 
 def load(path: str | Path | None = None, overrides=None) -> Params:
