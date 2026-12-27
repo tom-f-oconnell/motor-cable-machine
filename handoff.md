@@ -92,13 +92,15 @@ router is home-made and why the firmware is uncompiled. Do not work around this;
    connectivity and clearance only.
 3. **Measure the real motor** (VESC Tool detection) and replace the family values at the top of
    `model/sizing.py`; several README numbers follow from them.
-4. **LispBM script** (`firmware/lisp/cable.lisp`) is untested and has no load-cell reading, no
-   homing, and no supply peak-power management.
+4. **LispBM script** (`firmware/lisp/cable.lisp`) has never run on a controller. It now takes
+   readings from a Bluetooth scale (see "Scale feedback and encoder drive" below) and is tested in
+   the firmware's interpreter on a PC. Still missing: a wired load cell, homing, supply peak-power
+   management.
 5. **Mechanical parts** now have CAD in `mech/` (drum, motor cradle, floor and rack mounts, jigs,
    and an enclosure for the electronics; see "Mechanics" and "Enclosure" below). Nothing is built,
    and the motor dimensions in `mech/params.toml` are listing values, not measurements: the owner
-   has to measure the motor before the drum is ordered. No guide pulley or encoder parts are
-   designed.
+   has to measure the motor before the drum is ordered. The encoder drive is designed (below).
+   No guide pulley is.
 6. **JLCPCB placement rotations** have not been checked in JLCPCB's preview.
 7. Not designed: a phone app page (VESC Tool Qml), a gearbox/belt variant for a smaller motor.
 
@@ -167,6 +169,51 @@ User's guide: "Electronics enclosure" in `mech/README.md`; tests in `tests/test_
   emergency stop, a variant without the supply, quotes for the plate.
 - The full build now takes about six minutes, most of it pictures.
 
+## Scale feedback and encoder drive, added 2026-12-26
+
+Two answers to the same weakness: on Hall sensors the force in a hold is anywhere from 87 to 100 %
+of the setting, by where in a 1.9 mm step of cord the hold lands. The owner wants no-hang finger
+training off the floor, where loads step by 5 to 10 %, and owns a hangman scale (open-source
+Tindeq Progressor clone, nRF52, peripheral only).
+
+- **Scale feedback** makes the average of a hold right. `cable.lisp` integrates (setting - reading)
+  into a correction `trim` (a share of the force): gain `trim-ki` 5 per second, limit 25 %,
+  readings more than 40 % off ignored, held above 0.3 m/s and while the reel-in limit or the end
+  stop acts, fades over 2 s once readings stop for 0.25 s. Readings come as packet type 4.
+  `model/scale_loop.py` is the same arithmetic in Python plus a simulated pickup;
+  `tools/scale_relay.py` (bleak) connects to scale and controller and forwards. It zeroes the
+  scale by averaging a second of readings itself: hangman refuses its own tare command while it
+  is measuring (`hangman/src/weight/task.rs`).
+- **How it is tested.** `make lispbm` builds the LispBM REPL from the firmware revision pinned in
+  the Makefile (64-bit, into `.tools/lispbm/`). `tests/test_scale_loop.py` loads the script's
+  definitions (everything above the line `; ---- start`) with stand-ins for the motor calls, and
+  compares current and correction with the model step by step; it also runs the whole file for a
+  second. The script reads the clock only through `(now)` and `(age t0)`, because the REPL will
+  not let a test redefine `systime` or `secs-since`. LispBM stops a thread on float division by
+  zero: every divisor in the script is a constant or guarded.
+- **What the simulation says:** averages within 0.3 % for delays up to 150 ms; moments of 6 to 7 %
+  remain, because the hand crosses Hall steps faster than a 1 Hz correction follows. Phase margin
+  is 90 degrees less `trim-ki` x delay; zero at 314 ms. A proportional term was left out on
+  purpose: with Bluetooth's delay it would amplify what it sees at tremor frequencies.
+- **Not done:** the relay has not met hardware; a VESC Express script that does the relay's job
+  on the machine (its development firmware has a Bluetooth client API for LispBM,
+  `main/ble/README.md` in `vedderb/vesc_express`, added October 2026, after the 7.00 release); a
+  phone page.
+- **Encoder drive** makes the force steady from moment to moment: `mech/cablemech/encoder.py`,
+  "Encoder drive" in `mech/README.md`, `tests/test_encoder.py`. The axle is fixed, so a 115-tooth
+  printed pulley on the disc mount drives a 20-tooth one on an M5 screw through the side plate
+  away from the drum; AS5047P adapter board and magnet outside the plate. One turn of the sensor
+  must be a whole number of electrical turns (23 x 20 / 115 = 4, the VESC's encoder ratio, which
+  its detection rounds to a whole number anyway); `params.py` refuses other tooth numbers. The
+  gearing is there because sensor error counts `ratio` times instead of 23; run-out of either
+  pulley counts 23 / (pitch radius of the large one).
+- **Encoder unknowns:** the disc side of the real motor (`motor.disc_*`), whether printed 2 mm
+  teeth run well, and the controller: Flipsky's guides for the 75200 and 75300 have the Hall
+  port's three 10 nF capacitors removed and three 2.2 k resistors bridged before an AS5047 reads;
+  none was found for the 75100. The MT6835 is supported by the firmware only on the hardware SPI
+  pins, which the Flipsky may not bring out; the cmdrive board has an ENCODER port.
+- The full build now takes about eight minutes.
+
 ## Adapting to a different motor or force
 
 - Change `Motor`, `Drive`, `Drum` in `model/sizing.py` and re-run `make sizing`. Check phase current
@@ -180,5 +227,5 @@ User's guide: "Electronics enclosure" in `mech/README.md`; tests in `tests/test_
 ## Owner preferences seen so far
 
 Cheap over compact, widely available parts, JLCPCB with library parts, a few hand-soldered parts
-are fine. Wants to know the applied force. Focus mode is on: only the final message of a turn is
+are fine. Wants to know the applied force. Wants no-hang pickups for finger training off the floor. Focus mode is on: only the final message of a turn is
 seen, so put everything in it.

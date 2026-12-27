@@ -23,8 +23,8 @@ and the force script are the same either way.
 | Supply | 48 V. Mean Well LRS-600N2-48 to start; RSP-1000-48 if you train near 250 lbf | See [Supply](#supply) |
 | Regeneration | Ideal diode at the input and a brake chopper on the board, into a 3.3 Ω 100 W resistor | A mains supply cannot absorb the energy of the pull stroke |
 | Control | Field-oriented torque control, VESC firmware on an STM32F405 | Force is set by q-axis current; VESC already has the motor control, tooling and scripting |
-| Rotor angle | The motor's Hall sensors to start; an MT6835 or AS5047P on a 1:1 timing belt for smooth slow reps | Halls alone make force ripple below about 0.2 m/s |
-| Force readout | From motor current, corrected for drag; optional load cell (24-bit bridge ADC on the board) | Current alone is good to a few percent after one calibration |
+| Rotor angle | The motor's Hall sensors to start; an AS5047P on a toothed belt from the hub for smooth slow reps ([mech/README.md](mech/README.md#encoder-drive-optional)) | Halls alone make force ripple below about 0.2 m/s |
+| Force readout | From motor current, corrected for drag; optionally corrected by a Bluetooth scale in the cord ([below](#force-feedback-from-a-scale)) | Current alone is good to a few percent when moving, and up to 13 % low in a hold on Hall sensors |
 | Phone link | ESP32-C3 on the board running stock VESC Express: Bluetooth LE and Wi-Fi | Works with the VESC Tool phone app (custom Qml page) or any BLE client |
 | Cord | 1/8" (3 mm) 12-strand Dyneema (AmSteel-Blue), spliced eye, climbing-rated carabiner | 2300 lbf minimum strength (nine times the load); 2 m fits in one layer on a 40 mm wide drum |
 
@@ -224,7 +224,8 @@ Use VESC Tool on a computer over USB for setup. Do steps 1–3 before connecting
 2. Load the script: VESC Dev Tools > Lisp, open `firmware/lisp/cable.lisp`, Upload. It is stored on
    the controller and starts at every power-up, disarmed.
 3. There is no phone page yet. Set the force from the Lisp page's command line, over USB or
-   Bluetooth. Force is in newtons (1 lbf = 4.45 N):
+   Bluetooth, or from a terminal with `python3 tools/scale_relay.py --no-scale` (its commands are
+   in the next section). On the Lisp page force is in newtons (1 lbf = 4.45 N):
 
    ```
    (def home (get-dist))    ; with the handle parked: call this position zero
@@ -233,7 +234,7 @@ Use VESC Tool on a computer over USB for setup. Do steps 1–3 before connecting
    (def armed 0)            ; release
    ```
 
-   Any BLE client can do the same with the three packet types documented in the script.
+   Any BLE client can do the same with the six packet types documented in the script.
 4. Start at a few newtons with `f-max` lowered to what you are testing. If the cord pays out when
    it should wind in, tick "Invert Motor Direction" in the motor settings; do not change signs in
    the script.
@@ -247,6 +248,82 @@ Use VESC Tool on a computer over USB for setup. Do steps 1–3 before connecting
 The controller's case is its heat sink. At a held force all the current sits in one or two of its
 transistors, so the firmware's temperature limit may reduce force during long heavy holds before
 the motor itself is warm. Bolt the case to the frame, or add a fan, if that happens.
+
+### Force feedback from a scale
+
+Plain current control gets three things wrong, and a scale in the cord sees all three:
+
+* **The Hall sensors.** In a hold the controller knows the rotor's angle only to the nearest Hall
+  edge, so the force is anywhere from 87 to 100 % of the setting, depending on where in a 1.9 mm
+  step of cord the hold happens to be. That matters for finger training, where the steps between
+  loads are 5 to 10 %.
+* **The calibration.** `kt` and `drag-n` are measured once and drift as the motor warms.
+* **The guide pulley.** Its friction is between the motor and your hand, and the motor cannot see
+  it.
+
+Hang a Tindeq Progressor, or any scale that speaks its Bluetooth protocol (the open-source
+[hangman](https://github.com/kesyog/hangman) and Crimpdeq do), between the cord and the handle or
+edge block. `cable.lisp` then corrects the motor's force, slowly and within limits, until the
+scale reads the setting.
+
+The scale can only be connected to, and so can the controller's Bluetooth, so something has to
+connect to both. `tools/scale_relay.py` does that from any computer with Bluetooth, a laptop or a
+Raspberry Pi left by the machine:
+
+```
+pip install bleak
+python3 tools/scale_relay.py --scale-only     # first: does it find the scale and read it?
+python3 tools/scale_relay.py                  # then: scale and controller
+```
+
+It starts the scale, takes its first second of readings as zero (leave the cord slack), passes
+each reading on, and shows a status line. Type commands while it runs:
+
+```
+home          call the present cord position "parked"
+f 20kg        the weight: kg, lb, or newtons with no unit
+zone 15       millimetres of travel over which the force fades in (50 at first)
+arm           apply force
+disarm        release
+scale off     ignore the scale (scale on: use it again)
+tare          zero the scale again (cord slack)
+q             release and quit
+```
+
+For pickups from the floor set a short zone, such as `zone 15`: the load then comes on over the
+first 15 mm, the way a weight comes off the ground as its sling tightens.
+
+What to expect, from `make scale-loop` (a simulation, not a measurement): a 45 kg pickup held for
+eight seconds, the hand wandering by a millimetre, a guide pulley that takes 3 %.
+
+| | Average force over a hold | Worst moment |
+|---|---|---|
+| No scale, the hand quite still | 10.5 % low to 3.0 % high | 10.5 % |
+| No scale | 5.2 % low to 0.8 % high | 10.9 % |
+| Scale, readings arriving up to 150 ms late | within 0.3 % | 6 to 7 % |
+
+The average is what the scale buys: load 1 and load 2 are now as far apart as you set them. From
+moment to moment the force still moves by a few percent as the hand wanders across Hall steps,
+because a correction slow enough to be stable over Bluetooth cannot follow that. An
+[angle sensor on the motor](mech/README.md#encoder-drive-optional) is what removes it. The scale's
+own calibration error stays, whatever the script does.
+
+How the correction behaves (the numbers are at the top of `cable.lisp`):
+
+* It closes most of an error in 0.2 s, and never changes the motor's force by more than 25 %.
+* It ignores a reading more than 40 % from the setting (a scale that is not in the cord, or pounds
+  taken for kilograms), and holds still while the cord moves faster than 0.3 m/s.
+* If readings stop for a quarter of a second it fades away over two seconds and the script carries
+  on as before. The force never goes above `f-max`.
+* Readings may arrive up to about 150 ms late. If the "correction" figure in the status line
+  swings instead of settling, lower `trim-ki`.
+
+The relay is not a stop switch, and the scale is not a safety device. If the relay dies the force
+stays on.
+
+A VESC Express board on the controller's CAN port could do the relay's job with nothing else
+switched on: the development version of its firmware lets a script connect to another Bluetooth
+device. That script is not written.
 
 ### Building the clamp yourself
 
@@ -359,12 +436,12 @@ integration and a few hardware-level details:
 | Emergency stop | Mains switch (the supply takes an estimated 0.02–0.5 s to drain), plus an optional firmware kill input | Loop in series with the gate driver's enable: stops at once, with the processor still powered and reporting |
 | Safe defaults | Typed into VESC Tool; a reset restores battery-sized limits | Compiled into the firmware (12 A supply limit, −17 A regeneration, 61 V fault) |
 | Current measurement | About 0.25 A per ADC count if the unit matches the firmware's `75_100_V2` hardware file: about 1 lbf per count | 0.081 A per count: 0.35 lbf per count. Matters only for light loads |
-| Load cell | An I²C bridge ADC breakout (NAU7802) on the COMM port, read from the script | The same chip on the board |
-| Rotor angle | Hall sensors, or an SPI encoder in place of them on the same port | Hall and SPI encoder ports side by side |
+| Load cell | A Bluetooth scale in the cord ([Force feedback from a scale](#force-feedback-from-a-scale)); or an I²C bridge ADC breakout (NAU7802) on the COMM port | The same, and the chip is on the board |
+| Rotor angle | Hall sensors, or an SPI encoder in place of them on the same port (on a Flipsky, probably after taking three filter capacitors off) | Hall and SPI encoder ports side by side |
 | Radio | Bluetooth (on the Pro V2.0) | ESP32-C3 running VESC Express: Bluetooth and Wi-Fi |
 | Fan | None | 12 V output switched on transistor temperature |
 
-In neither case does the script read a load cell yet. None of the board's additions is needed to
+In neither case does the script read a wired load cell yet. None of the board's additions is needed to
 prove the machine. Build with the ready-made controller first, measure the motor, and order the
 board only if you want the hardware stop, the single-PCB packaging, or more than one machine.
 
@@ -424,7 +501,9 @@ make fab             # hw/out/fab: gerbers, BOM and placement file for JLCPCB
 make check-stock     # compare the BOM with JLCPCB's stock and prices (needs network)
 make clamp           # regeneration clamp for a ready-made VESC: schematics, BOMs, wiring list
 make check-stock-clamp   # stock and prices for both clamp variants (UNITS=5 by default)
-make mech            # drum, motor mounts and electronics enclosure into mech/out/ (needs only Python: installs its CAD tools into .venv)
+make mech            # drum, motor mounts, electronics enclosure and encoder drive into mech/out/ (needs only Python: installs its CAD tools into .venv)
+make scale-loop      # what force feedback from a scale does to a hold (a simulation)
+make lispbm          # once: build the LispBM interpreter the VESC firmware carries, so the tests can run cable.lisp
 make test            # the test suite (make test-fast skips the tests that start KiCad)
 ```
 
@@ -462,7 +541,14 @@ Checked by `make test` and `make board`:
   `mech/out/report.md` is inside its limit by hand calculation. For the enclosure it checks that
   the controller, the supply, the board and the brake resistor fit under the cover with the
   clearances they need, that the screws into the supply stay within the 3 mm its data sheet
-  allows, and that nothing in it overlaps anything else.
+  allows, and that nothing in it overlaps anything else. For the encoder drive it checks that the
+  tooth numbers divide, that the pulleys fit between the hub and the side plate, and that the
+  magnet is the right distance from the sensor.
+* After `make lispbm`, the tests run `firmware/lisp/cable.lisp` in the LispBM interpreter that the
+  VESC firmware carries, on a PC, with stand-ins for the motor: the whole file starts and
+  both of its loops run; it obeys every packet `tools/scale_relay.py` can send and reports what the
+  relay expects; and through a pickup with a scale it gives the same current as
+  `model/scale_loop.py`, step by step.
 
 Not verified, in order of risk:
 
@@ -470,8 +556,9 @@ Not verified, in order of risk:
    buck converter stability, thermal performance) is unknown until a board is on a bench.
 2. **The firmware files were never compiled.** `firmware/vesc/hw_cmdrive.[ch]` follow the Stormcore
    100S target of the VESC source tree; build them with `make fw_custom` in a checkout of
-   `vedderb/bldc` and expect to fix small things. The LispBM script was written from the
-   documentation and never run.
+   `vedderb/bldc` and expect to fix small things. The LispBM script has run only in an interpreter
+   on a PC, never on a controller: the calls that reach the motor (`set-current`, `get-dist`,
+   `get-speed`) were stand-ins there.
 3. **Motor data are family values.** The saturation knee (about 70 N·m), rotor inertia
    (0.03 kg·m²) and thermal constants are estimates; measure your motor.
 4. **Footprints come from JLCPCB/EasyEDA's library** (converted, courtyards regenerated). The
@@ -489,7 +576,14 @@ Not verified, in order of risk:
    from sellers' listings, and how much cord the drum can hold depends on one of them (how far the
    axle sticks out). The load figures are hand formulas with no test behind them.
    [mech/README.md](mech/README.md) lists what to measure and what remains to judge.
-8. **The enclosure is CAD only too.** The sizes of the supply, the brake resistor and the
+8. **The scale feedback has never met a scale.** The script's arithmetic and the packet formats
+   are tested, and `tools/scale_relay.py` has run against a pretend scale and controller in the
+   tests, never over a radio. The table of what a hold gains is a simulation in which the hand's
+   movement, the pulley's friction and Bluetooth's delay are guesses.
+9. **The encoder drive is CAD only**, its error figures are arithmetic from the sensor's data
+   sheet, and a ready-made Flipsky probably needs three capacitors taken off before it will read
+   the sensor ([mech/README.md](mech/README.md#encoder-drive-optional)).
+10. **The enclosure is CAD only too.** The sizes of the supply, the brake resistor and the
    controller's case are from data sheets and listings; where the controller's sockets are, and
    how warm the plate gets, are estimates. It is a home-made box for mains wiring, tested against
    no standard.
@@ -513,7 +607,8 @@ For a ready-made controller use [First power-up and settings](#first-power-up-an
 
 `mech/` holds CAD for the drum, the motor cradle, its two bases (a wooden floor and a squat-rack
 upright), printed jigs for making the steel parts by hand, an
-[enclosure for the electronics](#enclosure-and-where-it-goes), and a load check. `make mech` writes
+[enclosure for the electronics](#enclosure-and-where-it-goes), an optional
+[belt drive for an angle sensor](mech/README.md#encoder-drive-optional), and a load check. `make mech` writes
 STEP, STL and DXF files, pictures and a report to `mech/out/`; [mech/README.md](mech/README.md) has
 the materials, where to have parts made, and the making and mounting steps. None of it has been
 built, and the motor's dimensions in `mech/params.toml` are from listings of similar motors: measure
@@ -551,10 +646,14 @@ yours before ordering anything.
   The cord must leave the drum along the base, on the side of the drum nearest to it.
 * **Electronics.** In their own box on an aluminium plate, upright on a rack upright or a wall,
   not on the floor: see [Enclosure, and where it goes](#enclosure-and-where-it-goes).
-* **Encoder, when you add it.** A 60-tooth GT2 pulley bolted to the hub's disc-brake mount, which
-  the drum leaves free, a second one on a small shaft with a 6 mm diametric magnet in its end, 1:1,
-  sensor board facing the magnet. One-to-one keeps the angle absolute; VESC's encoder detection
-  removes the offset.
+* **Encoder, if you add one.** The axle is fixed, so the sensor cannot sit on it. A printed
+  115-tooth pulley goes on the hub's disc-brake mount, which the drum leaves free, and a belt
+  turns a 20-tooth pulley on a short shaft through the side plate, with a magnet on its end in
+  front of an AS5047P board. The sensor turns 5.75 times per turn of the motor, so its error
+  counts 4 times instead of 23, and 4 is the encoder ratio the controller is given. It makes slow
+  movement smooth; it does not make the force exact.
+  [mech/README.md](mech/README.md#encoder-drive-optional) has the parts, the three extra holes and
+  the controller's settings.
 
 ## Safety
 
@@ -570,6 +669,7 @@ every first run of new software as if the motor will do the opposite of what you
 
 ```
 model/sizing.py            force, speed, heat, supply and cord-life model
+model/scale_loop.py        force feedback from a scale: the script's arithmetic in Python, and a simulated hold
 hw/cmdrive/circuit.py      the circuit (parts, nets, values)
 hw/cmdrive/parts.py        part catalogue with JLCPCB numbers
 hw/cmdrive/placement.py    positions, copper zones, stitching vias, silkscreen
@@ -583,8 +683,9 @@ hw/out/clamp/              generated: clamp schematics, BOMs, perfboard wiring l
 hw/lib/                    symbols and footprints (JLCPCB/EasyEDA conversions, a few KiCad stock parts)
 hw/out/                    generated: schematic PDF, KiCad project, fabrication files
 firmware/vesc/             VESC hardware target for the board
-firmware/lisp/cable.lisp   constant-force script (starting point)
-mech/cablemech/            drum, motor cradle, floor and rack mounts, jigs, load check, electronics enclosure (build123d)
+firmware/lisp/cable.lisp   constant-force script, with force feedback from a scale (starting point)
+tools/scale_relay.py       carries a Bluetooth scale's readings to the controller; sets the force from a terminal
+mech/cablemech/            drum, motor cradle, floor and rack mounts, jigs, load check, electronics enclosure, encoder drive (build123d)
 mech/params.toml           their dimensions: the motor's go here once measured
 mech/docs/                 pictures of them
 tests/                     pytest suite
