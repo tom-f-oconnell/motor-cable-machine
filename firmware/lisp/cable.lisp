@@ -15,12 +15,13 @@
 ; tick "Invert Motor Direction" in the motor settings; do not change signs here.
 
 (def drum-r 0.0415)     ; m, drum radius to the centre of the cord (80 mm drum, 3 mm cord)
-(def kt 0.795)          ; N m per amp. Measure yours: 1.5 * 23 * flux linkage (Wb) from motor detection
+; kt and drag-n are measured with a scale in the cord: type "cal" in tools/scale_relay.py
+(def kt 0.795)          ; N m per amp. First guess for yours: 1.5 * 23 * flux linkage (Wb) from motor detection
 (def f-max 1112.0)      ; N, 250 lbf
 (def f-idle 20.0)       ; N kept on the cord while armed, so it never goes slack on the drum
 (def v-in-max 1.2)      ; m/s, fastest the cord is reeled in: a released handle must not whip
 (def v-band 0.5)        ; m/s over which the reel-in force fades to zero above v-in-max
-(def drag-n 14.0)       ; N of motor drag felt at the cord; measure by pulling slowly with a scale
+(def drag-n 14.0)       ; N of motor drag felt at the cord
 (def v-eps 0.03)        ; m/s, speed over which the drag correction changes sign
 (def soft-zone 0.05)    ; m of travel over which the force fades in from the parked position
 (def x-max 2.0)         ; m, do not let more cord out than this (keeps the dead wraps on the drum)
@@ -46,6 +47,7 @@
 (def have-meas 0)       ; 1 once a reading has arrived
 (def t-meas 0)          ; when it arrived
 (def trim 0.0)          ; the correction, as a share of the force
+(def cal-on 0)          ; 1 = calibrating: the plain force, without the drag correction or the scale's
 (def t-step 0)          ; when the control loop last ran
 
 ; Something that is not a number comes out as lo
@@ -88,10 +90,13 @@
     (var v (speed-out))
     (var fade (clamp (/ x soft-zone) 0.0 1.0))
     (var f (clamp (* fade f-set) f-idle f-max))
-    (trim-step f v (or (< (reel-limit v) 1.0) (> x x-max)) dt)
+    (if (= cal-on 1)
+        (def trim 0.0)
+        (trim-step f v (or (< (reel-limit v) 1.0) (> x x-max)) dt))
     ; past the end of the stroke, pull back harder the further out it goes
     (var f-end (if (> x x-max) (clamp (* 4000.0 (- x x-max)) 0.0 f-max) 0.0))
-    (var fm (clamp (+ (motor-force (* f (+ 1.0 trim)) v) f-end) 0.0 f-max))
+    (var f-pull (if (= cal-on 1) (* (reel-limit v) f) (motor-force (* f (+ 1.0 trim)) v)))
+    (var fm (clamp (+ f-pull f-end) 0.0 f-max))
     (set-current (/ (* fm drum-r) kt))      ; set-current also feeds the firmware's command timeout
 })
 
@@ -112,11 +117,13 @@
 
 ; ---- commands from the phone or the relay (COMM_CUSTOM_APP_DATA; floats are big-endian)
 ;   byte 0 = 1, bytes 1..4 = float32 force in newtons     set the weight
-;   byte 0 = 2, byte 1 = 0 / 1                            disarm / arm
+;   byte 0 = 2, byte 1 = 0 / 1                            disarm / arm (either ends calibration)
 ;   byte 0 = 3                                            call the present position "parked"
 ;   byte 0 = 4, bytes 1..4 = float32 force in newtons     a reading from the scale
 ;   byte 0 = 5, bytes 1..4 = float32 metres               travel over which the force fades in
 ;   byte 0 = 6, byte 1 = 0 / 1                            scale feedback off / on
+;   byte 0 = 7, byte 1 = 0 / 1                            calibration off / on (send it after arming)
+;   byte 0 = 8, bytes 1..4 and 5..8 = float32 kt, drag-n  use these until power-off; only while disarmed
 ; A packet that is too short for its command, or whose number is not one, is ignored.
 (defun proc-data (data) {
     (var n (buflen data))
@@ -124,7 +131,10 @@
     (var v (if (>= n 5) (bufget-f32 data 1) 0.0))
     (var ok (and (>= n 5) (finite v)))
     (if (and (= cmd 1) ok) (def f-set (clamp v 0.0 f-max)))
-    (if (and (= cmd 2) (>= n 2)) (def armed (if (= (bufget-u8 data 1) 1) 1 0)))
+    (if (and (= cmd 2) (>= n 2)) {
+        (def cal-on 0)
+        (def armed (if (= (bufget-u8 data 1) 1) 1 0))
+    })
     (if (= cmd 3) (def home (get-dist)))
     (if (and (= cmd 4) ok) {
         (def f-meas v)
@@ -133,6 +143,14 @@
     })
     (if (and (= cmd 5) ok) (def soft-zone (clamp v 0.005 0.3)))
     (if (and (= cmd 6) (>= n 2)) (def trim-on (if (= (bufget-u8 data 1) 1) 1 0)))
+    (if (and (= cmd 7) (>= n 2)) (def cal-on (if (= (bufget-u8 data 1) 1) 1 0)))
+    (if (and (= cmd 8) (>= n 9) ok (= armed 0)) {
+        (var d (bufget-f32 data 5))
+        (if (and (>= v 0.2) (<= v 2.5) (>= d 0.0) (<= d 60.0)) {
+            (def kt v)
+            (def drag-n d)
+        })
+    })
 })
 
 (defun event-handler ()
@@ -142,12 +160,14 @@
             (_ nil))))
 
 ; ---- telemetry, 20 Hz, big-endian float32 each: force setting, estimated handle force, cord out,
-; speed, bus volts, two temperatures, then the scale's last reading and the correction
-(def tx (bufcreate 36))
+; speed, bus volts, two temperatures, then the scale's last reading and the correction, and for
+; calibration: the motor's force by its current alone, kt, drag-n, and whether it is calibrating
+(def tx (bufcreate 52))
 
 (defun telemetry-fill () {
+    (var f-motor (/ (* (get-iq) kt) drum-r))
     (bufset-f32 tx 0 f-set)
-    (bufset-f32 tx 4 (+ (/ (* (get-iq) kt) drum-r)
+    (bufset-f32 tx 4 (+ f-motor
                         (* drag-n (clamp (/ (speed-out) v-eps) -1.0 1.0))))
     (bufset-f32 tx 8 (cable-out))
     (bufset-f32 tx 12 (speed-out))
@@ -156,6 +176,10 @@
     (bufset-f32 tx 24 (get-temp-mot))
     (bufset-f32 tx 28 (if (scale-fresh) f-meas -1.0))
     (bufset-f32 tx 32 trim)
+    (bufset-f32 tx 36 f-motor)
+    (bufset-f32 tx 40 kt)
+    (bufset-f32 tx 44 drag-n)
+    (bufset-f32 tx 48 (if (= cal-on 1) 1.0 0.0))
 })
 
 (defun telemetry-loop ()

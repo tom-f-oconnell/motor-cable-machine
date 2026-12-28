@@ -89,13 +89,17 @@ def motor_force(f: float, v_out: float, s: Script = Script()) -> float:
 
 
 def control_step(trim: float, f_set: float, x: float, v_out: float, f_meas: float, fresh: bool, dt: float,
-                 s: Script = Script(), k: Trim = Trim(), on: bool = True) -> tuple[float, float, float]:
-    """`control-step` of cable.lisp: (motor current in A, the new correction, the force wanted at the handle)."""
+                 s: Script = Script(), k: Trim = Trim(), on: bool = True, cal: bool = False) -> tuple[float, float, float]:
+    """`control-step` of cable.lisp: (motor current in A, the new correction, the force wanted at the handle).
+
+    ``cal`` is the script's calibration mode: the plain force, with neither correction.
+    """
     fade = clamp(x / s.soft_zone, 0.0, 1.0)
     f = clamp(fade * f_set, s.f_idle, s.f_max)
-    trim = trim_step(trim, f, f_meas, fresh, v_out, reel_limit(v_out, s) < 1.0 or x > s.x_max, dt, k, on)
+    trim = 0.0 if cal else trim_step(trim, f, f_meas, fresh, v_out, reel_limit(v_out, s) < 1.0 or x > s.x_max, dt, k, on)
     f_end = clamp(4000.0 * (x - s.x_max), 0.0, s.f_max) if x > s.x_max else 0.0
-    fm = clamp(motor_force(f * (1.0 + trim), v_out, s) + f_end, 0.0, s.f_max)
+    pull = reel_limit(v_out, s) * f if cal else motor_force(f * (1.0 + trim), v_out, s)
+    fm = clamp(pull + f_end, 0.0, s.f_max)
     return fm * s.drum_r / s.kt, trim, f
 
 

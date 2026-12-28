@@ -218,9 +218,11 @@ Use VESC Tool on a computer over USB for setup. Do steps 1–3 before connecting
 
 ### Operating it
 
-1. Fit the drum and cord, clamp the frame down, and calibrate: with a fixed current set in VESC
-   Tool, read the force on a luggage scale at three currents in both directions. That gives `kt` and
-   `drag-n` for the top of `cable.lisp`. Put your own values in before loading it.
+1. Fit the drum and cord and clamp the frame down. The force is only as right as `kt` and `drag-n`
+   at the top of `cable.lisp`, so measure yours. With a Bluetooth scale, load the script first (step
+   2) and then follow [Calibrating with the scale](#calibrating-with-the-scale). Without one, set a
+   fixed current in VESC Tool, read the force on a luggage scale at three currents while the cord
+   moves steadily in each direction, and put your values in before loading the script.
 2. Load the script: VESC Dev Tools > Lisp, open `firmware/lisp/cable.lisp`, Upload. It is stored on
    the controller and starts at every power-up, disarmed.
 3. There is no phone page yet. Set the force from the Lisp page's command line, over USB or
@@ -234,7 +236,7 @@ Use VESC Tool on a computer over USB for setup. Do steps 1–3 before connecting
    (def armed 0)            ; release
    ```
 
-   Any BLE client can do the same with the six packet types documented in the script.
+   Any BLE client can do the same with the packet types documented in the script.
 4. Start at a few newtons with `f-max` lowered to what you are testing. If the cord pays out when
    it should wind in, tick "Invert Motor Direction" in the motor settings; do not change signs in
    the script.
@@ -287,6 +289,7 @@ arm           apply force
 disarm        release
 scale off     ignore the scale (scale on: use it again)
 tare          zero the scale again (cord slack)
+cal           measure kt and drag-n against the scale (below)
 q             release and quit
 ```
 
@@ -320,6 +323,37 @@ How the correction behaves (the numbers are at the top of `cable.lisp`):
 
 The relay is not a stop switch, and the scale is not a safety device. If the relay dies the force
 stays on.
+
+#### Calibrating with the scale
+
+The same relay measures `kt` and `drag-n`, in place of reading a luggage scale by hand. Start it with
+the scale in the cord, and type `cal` (or choose the weights: `cal 5kg 15kg 40kg`; the default is 5,
+10 and 20 kg). It then leads you through it:
+
+1. Let the cord all the way in and slack, and press Enter. The scale is zeroed.
+2. Press Enter to arm the motor at the first weight. Draw the cord out and let it back in, about half
+   a metre in two seconds each way, until the status line has counted three seconds of steady
+   movement in each direction. It says "faster" or "slower" if a stroke cannot be used.
+3. Let the cord in and press Enter for the next weight. The force changes only when you press Enter
+   with the cord parked. `stop` releases it at any time.
+4. It prints the two lines to put in `cable.lisp`. `cal keep` uses them at once, until the
+   controller is switched off.
+
+It compares the motor's measured current with the scale while the cord moves, because above about
+0.09 m/s the controller interpolates between Hall edges and the 87 to 100 % error of a hold is
+absent. Out and in differ by twice the drag, and that separates `drag-n` from `kt`. While it
+measures, the script leaves out its drag correction and the scale's correction.
+
+**Calibrating does not replace the correction in use.** It fixes the constants, not the Hall sensors'
+error, which stays in every hold and in very slow movement. So after calibrating, the relay goes on correcting
+as before whenever the scale is in the cord; `scale off` shows you what the machine does without it.
+If that ripple turns out not to matter to you, take the scale out of the cord and keep the
+calibration.
+
+In simulation (`tests/test_scale_loop.py`) it finds `kt` within 1 % and the drag within 1 N on a motor whose
+constants were wrong by 10 % and 8 N. It cannot be better than the scale's own calibration.
+
+#### The relay on the machine itself
 
 A VESC Express board on the controller's CAN port could do the relay's job with nothing else
 switched on: the development version of its firmware lets a script connect to another Bluetooth
@@ -547,7 +581,7 @@ Checked by `make test` and `make board`:
 * After `make lispbm`, the tests run `firmware/lisp/cable.lisp` in the LispBM interpreter that the
   VESC firmware carries, on a PC, with stand-ins for the motor: the whole file starts and
   both of its loops run; it obeys every packet `tools/scale_relay.py` can send and reports what the
-  relay expects; and through a pickup with a scale it gives the same current as
+  relay expects; in calibration mode it gives the plain force; and through a pickup with a scale it gives the same current as
   `model/scale_loop.py`, step by step.
 
 Not verified, in order of risk:
@@ -579,7 +613,8 @@ Not verified, in order of risk:
 8. **The scale feedback has never met a scale.** The script's arithmetic and the packet formats
    are tested, and `tools/scale_relay.py` has run against a pretend scale and controller in the
    tests, never over a radio. The table of what a hold gains is a simulation in which the hand's
-   movement, the pulley's friction and Bluetooth's delay are guesses.
+   movement, the pulley's friction and Bluetooth's delay are guesses. The calibration has likewise
+   only measured a simulated motor.
 9. **The encoder drive is CAD only**, its error figures are arithmetic from the sensor's data
    sheet, and a ready-made Flipsky probably needs three capacitors taken off before it will read
    the sensor ([mech/README.md](mech/README.md#encoder-drive-optional)).
@@ -600,8 +635,9 @@ For a ready-made controller use [First power-up and settings](#first-power-up-an
    with the brake resistor connected: BRAKE lights and the supply current jumps.
 4. Connect the motor phases and Hall cable, limit the current to 10 A, run motor detection. Compare
    resistance, inductance and flux linkage with `model/sizing.py` and re-run the model.
-5. Clamp the motor, fit the drum and cord, and calibrate force against a luggage scale at three
-   forces in both directions. Only then load `firmware/lisp/cable.lisp` at a few newtons.
+5. Clamp the motor, fit the drum and cord, load `firmware/lisp/cable.lisp`, and try it at a few newtons.
+   Then [calibrate with a Bluetooth scale](#calibrating-with-the-scale), or by hand against a luggage
+   scale at three forces in both directions.
 
 ## Mechanics
 
@@ -684,6 +720,7 @@ hw/lib/                    symbols and footprints (JLCPCB/EasyEDA conversions, a
 hw/out/                    generated: schematic PDF, KiCad project, fabrication files
 firmware/vesc/             VESC hardware target for the board
 firmware/lisp/cable.lisp   constant-force script, with force feedback from a scale (starting point)
+tools/scale_calibration.py works out kt and drag-n from the scale (the relay's "cal" command)
 tools/scale_relay.py       carries a Bluetooth scale's readings to the controller; sets the force from a terminal
 mech/cablemech/            drum, motor cradle, floor and rack mounts, jigs, load check, electronics enclosure, encoder drive (build123d)
 mech/params.toml           their dimensions: the motor's go here once measured

@@ -20,6 +20,7 @@ import scale_loop as M
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
+import scale_calibration as C  # noqa: E402
 import scale_relay as R  # noqa: E402
 
 START = "; ---- start"
@@ -93,8 +94,10 @@ def lbm(root, tmp_path_factory):
 
 
 def definitions(script: str) -> str:
+    """Everything above the start line, with the model's motor: kt and drag-n are the owner's to change."""
     assert script.count(START) == 1
-    return script.split(START)[0]
+    s = M.Script()
+    return script.split(START)[0] + f"\n(def kt {s.kt})\n(def drag-n {s.drag_n})\n"
 
 
 def numbers(line: str) -> list[float]:
@@ -124,9 +127,10 @@ def test_script_settings_match_the_model(script):
     k, s = M.Trim(), M.Script()
     assert (found["trim-ki"], found["trim-max"], found["trim-gate"], found["trim-f-min"], found["trim-v-max"]) == (k.ki, k.max, k.gate, k.f_min, k.v_max)
     assert (found["scale-timeout"], found["scale-decay"]) == (k.timeout, k.decay)
-    assert (found["drum-r"], found["kt"], found["f-max"], found["f-idle"]) == (s.drum_r, s.kt, s.f_max, s.f_idle)
-    assert (found["v-in-max"], found["v-band"], found["drag-n"], found["v-eps"], found["soft-zone"], found["x-max"]) == (
-        s.v_in_max, s.v_band, s.drag_n, s.v_eps, s.soft_zone, s.x_max)
+    assert (found["drum-r"], found["f-max"], found["f-idle"]) == (s.drum_r, s.f_max, s.f_idle)
+    assert (found["v-in-max"], found["v-band"], found["v-eps"], found["soft-zone"], found["x-max"]) == (
+        s.v_in_max, s.v_band, s.v_eps, s.soft_zone, s.x_max)
+    assert 0.2 <= found["kt"] <= 2.5 and 0.0 <= found["drag-n"] <= 60.0                # measured on each machine, so only plausible
     assert found["trim-on"] == 1 and found["armed"] == 0 and found["f-set"] == 0.0     # it starts released, with the scale allowed
 
 
@@ -382,7 +386,7 @@ def test_script_reports_what_the_relay_reads(lbm, script):
     program = PRELUDE + definitions(script) + HARNESS
     program += "(def f-set 441.3) (def trim 0.034) (def sim-dist -0.081) (def sim-current 23.0)\n"
     program += f"(proc-data (packet {lisp_bytes(payload(R.cmd_scale_reading(440.9)))}))\n"
-    program += "(telemetry-fill)\n(print (cons 'tel (map (fn (i) (bufget-u8 tx i)) (range 0 36))))\n"
+    program += "(telemetry-fill)\n(print (cons 'tel (map (fn (i) (bufget-u8 tx i)) (range 0 52))))\n"
     program += "(def sim-now (+ sim-now 1.0))\n(telemetry-fill)\n(print (list 'stale (bufget-f32 tx 28)))\n"
     out = lbm(program)
     (raw,), (stale,) = rows(out, "tel"), rows(out, "stale")
@@ -391,6 +395,8 @@ def test_script_reports_what_the_relay_reads(lbm, script):
     assert tel["f_set"] == pytest.approx(441.3) and tel["cord_out"] == pytest.approx(0.081) and tel["v_in"] == pytest.approx(48.5)
     assert tel["f_est"] == pytest.approx(23.0 * s.kt / s.drum_r, rel=1e-5)
     assert tel["f_scale"] == pytest.approx(440.9) and tel["trim"] == pytest.approx(0.034)
+    assert tel["f_motor"] == pytest.approx(23.0 * s.kt / s.drum_r, rel=1e-5) and tel["cal"] == 0.0
+    assert tel["kt"] == pytest.approx(s.kt) and tel["drag_n"] == pytest.approx(s.drag_n)
     assert stale == [-1.0]                                    # a reading that is a second old is reported as none
 
 
@@ -689,3 +695,264 @@ def test_relay_without_a_scale_and_without_a_controller(monkeypatch):
     _pretend_bleak(monkeypatch, [])
     with pytest.raises(SystemExit, match="No scale found"):
         asyncio.run(R.run(_args(scale_only=True)))
+
+
+# ---------------------------------------------------------------------------------------------
+# calibration: the script's part
+def test_script_calibration_mode(lbm, script):
+    """The plain force while calibrating, and the usual corrections as soon as it ends."""
+    s = M.Script()
+    fresh = f"(proc-data (packet {lisp_bytes(payload(R.cmd_scale_reading(280.0)))}))\n"
+
+    def send(packet):
+        return f"(proc-data (packet {lisp_bytes(payload(packet))}))\n"
+
+    program = PRELUDE + definitions(script) + HARNESS + send(R.cmd_force(300.0)) + send(R.cmd_arm(True))
+    program += "(def trim 0.1)\n" + send(R.cmd_calibrating(True))
+    states = [(0.5, 0.2), (0.5, -0.2), (0.025, 0.2), (0.5, -1.45), (2.01, 0.2)]     # steady, soft zone, reel-in limit, past the end
+    for x, v in states:
+        program += fresh + f"(step {x} {v} 0.002)\n"
+    program += send(R.cmd_arm(True)) + "(print (list 'ended cal-on armed))\n"
+    program += fresh + "(step 0.5 0.2 0.002)\n"                                   # the scale's correction is at work again
+    program += send(R.cmd_calibrating(True)) + send(R.cmd_arm(False)) + "(print (list 'ended cal-on armed))\n"
+    out = lbm(program)
+    got = rows(out, "row")
+    for (x, v), (amps, trim) in zip(states, got):
+        want, _, _ = M.control_step(0.1, 300.0, x, v, 280.0, True, 0.002, cal=True)
+        assert trim == 0.0 and amps == pytest.approx(want, rel=2e-4), (x, v)
+    assert got[0][0] == got[1][0] == pytest.approx(300.0 * s.drum_r / s.kt, rel=1e-4)
+    want, trim, _ = M.control_step(0.0, 300.0, 0.5, 0.2, 280.0, True, 0.002)
+    assert trim > 0 and got[5] == pytest.approx([want, trim], rel=2e-3)
+    assert rows(out, "ended") == [[0, 1], [0, 0]]
+
+
+def test_script_takes_new_constants_only_while_released(lbm, script):
+    def send(data):
+        return f"(proc-data (packet {lisp_bytes(data)}))\n(print (list 'now kt drag-n))\n"
+
+    program = PRELUDE + definitions(script) + HARNESS
+    program += "(def armed 1)\n" + send(payload(R.cmd_constants(0.9, 20.0))) + "(def armed 0)\n" + send(payload(R.cmd_constants(0.71, 18.5)))
+    bad = [(0.1, 18.0), (3.0, 18.0), (0.8, -1.0), (0.8, 61.0), (math.nan, 18.0), (0.8, math.nan), (math.inf, 18.0), (0.8, math.inf)]
+    for kt, drag in bad:
+        program += send(payload(R.cmd_constants(kt, drag)))
+    program += send(payload(R.cmd_constants(0.8, 18.0))[:5])                       # cut short
+    got = rows(lbm(program), "now")
+    s = M.Script()
+    assert got[0] == pytest.approx([s.kt, s.drag_n])                               # armed: refused
+    assert len(got) == 3 + len(bad)
+    for row in got[1:]:
+        assert row == pytest.approx([0.71, 18.5])
+
+
+# ---------------------------------------------------------------------------------------------
+# calibration: a pretend machine and hand
+class Bench:
+    """The model's motor, drag, pulley and scale, and a hand that draws the cord out and lets it in."""
+
+    def __init__(self, plant, seed=1):
+        import random
+
+        self.plant, self.s, self.random = plant, M.Script(), random.Random(seed)
+        self.t, self.x, self.v, self.late, self.f_set = 0.0, 0.0, 0.0, [], 0.0
+        self.cal, self.notes = 1.0, set()                  # and what the guide objected to
+
+    def step(self, target, dt=0.002):
+        """Advance to ``t + dt`` with the hand aiming for a speed; returns the motor's force as the script sees it."""
+        s, p = self.s, self.plant
+        accel = max(-1.0, min(1.0, (target - self.v) / 0.05))
+        self.v += accel * dt
+        self.x += self.v * dt
+        self.t += dt
+        amps, _, _ = M.control_step(0.0, self.f_set, self.x, self.v, 0.0, False, dt, s, cal=True)
+        true = amps * s.kt * (1 + p.kt_error) / s.drum_r * M.hall_factor(self.x, self.v, s, p)
+        way = M.clamp(self.v / s.v_eps, -1.0, 1.0)
+        handle = (true + p.drag * way + 20.0 * accel) * (1 + p.pulley_loss * way)          # rotor: 20 kg, not the 17 assumed
+        self.late.append((self.t + p.scale_delay, handle + self.random.gauss(0, 0.5)))
+        return amps * s.kt / s.drum_r + self.random.gauss(0, 2.0)
+
+    def telemetry(self, f_motor):
+        s = self.s
+        return {"speed": self.v + self.random.gauss(0, 0.01), "cord_out": self.x, "f_motor": f_motor, "kt": s.kt, "drag_n": s.drag_n, "cal": self.cal}
+
+    def strokes(self, guide, speed=0.28, length=0.6, count=1):
+        """Out and back ``count`` times, reporting to the guide 20 times a second."""
+        for _ in range(count):
+            for way in (1, -1):
+                i = 0
+                while (self.x < length) if way > 0 else (self.x > 0.002):
+                    wobble = 1 + 0.15 * math.sin(3.0 * self.t)
+                    f_motor = self.step(way * speed * wobble * (1.0 if way > 0 else min(1.0, 0.1 + self.x / 0.1)))
+                    i += 1
+                    if i % 25 == 0:
+                        ready = [f for at, f in self.late if at <= self.t]
+                        self.late = [(at, f) for at, f in self.late if at > self.t]
+                        guide.scale(ready[::6])
+                        guide.telemetry(self.t, self.telemetry(f_motor))
+                        self.notes.add(guide.note)
+
+
+def calibrate(plant, levels=(5, 10, 20), **kw):
+    guide, bench = C.CalibrationGuide([kg * C.G0 for kg in levels]), Bench(plant)
+    assert guide.go(0.0) == "zero"
+    guide.zeroed()
+    for f in guide.levels:
+        assert guide.go(bench.x) == "pull" and guide.level == f
+        bench.f_set = f
+        for _ in range(12):
+            if not guide.enough():
+                bench.strokes(guide, **kw)
+        assert guide.enough(), guide.status()
+        assert guide.stage == "pull"                                        # it waits: nothing changes until Enter
+    assert guide.go(bench.x) == "finish" and not guide.active
+    return guide.result
+
+
+def test_calibration_finds_the_motor():
+    s = M.Script()
+    for kt_error, drag in ((0.0, 14.0), (-0.10, 22.0), (0.12, 7.0)):
+        for delay in (0.02, 0.15):
+            plant = replace(M.Plant(), kt_error=kt_error, drag=drag, pulley_loss=0.0, scale_delay=delay)
+            got = calibrate(plant)
+            assert got.usable and got.spread < C.SPREAD_WARN, got
+            assert got.kt == pytest.approx(s.kt * (1 + kt_error), rel=0.01), (kt_error, delay)
+            assert got.drag_n == pytest.approx(drag, abs=1.0), (kt_error, delay)
+
+
+def test_calibration_with_a_guide_pulley():
+    got = calibrate(replace(M.Plant(), kt_error=0.05, drag=14.0, pulley_loss=0.04))
+    assert got.kt == pytest.approx(M.Script().kt * 1.05, rel=0.015)
+    light, heavy = got.friction[0][1], got.friction[-1][1]
+    assert heavy - light == pytest.approx(0.04 * 15 * C.G0, abs=1.5)         # 4 % of the difference between 5 and 20 kg
+    assert light < got.drag_n < heavy and "guide pulley" in got.report()
+
+
+def test_calibration_and_the_correction_in_use_work_together():
+    """After calibrating, a hold on Hall sensors is still off; the scale's correction still puts it right."""
+    plant = replace(M.Plant(), kt_error=-0.10, drag=22.0, pulley_loss=0.0, drift=0.0, tremor=0.0)
+    got = calibrate(plant)
+    s = replace(M.Script(), kt=got.kt, drag_n=got.drag_n)
+    # simulate() takes the motor's error relative to the script, which is now small
+    left = replace(plant, kt_error=M.Script().kt * 0.9 / got.kt - 1)
+    before = [abs(M.simulate(land=i / 6, plant=plant, scale=False).mean()) for i in range(6)]
+    lo, hi, _ = M.worst_hold(False, plant=left, s=s, places=6)
+    assert max(-lo, hi) < max(before) and max(-lo, hi) > 0.08                # the Hall error of a hold stays
+    lo, hi, _ = M.worst_hold(True, plant=left, s=s, places=6)
+    assert max(-lo, hi) < 0.005
+
+
+def test_calibration_takes_only_steady_strokes():
+    guide, bench = C.CalibrationGuide([100.0, 200.0]), Bench(M.Plant())
+    guide.go(0.0)
+    guide.zeroed()
+    assert guide.go(0.4) == "wait" and guide.stage == "ready" and "all the way in" in guide.prompt()
+    assert guide.go(math.nan) == "wait"
+    assert guide.go(0.0) == "pull" and "is on" in guide.prompt()
+    bench.f_set = 100.0
+    bench.strokes(guide, speed=0.06)                                         # on Hall steps: 0.09 and below
+    assert guide.collected(1) == (0, 0) and guide.note == "faster"
+    bench.strokes(guide, speed=0.8)
+    assert guide.collected(1) == (0, 0) and "slower" in bench.notes
+    bench.cal = 0.0                                                          # the packet that starts it was lost
+    bench.strokes(guide)
+    assert guide.collected(1) == (0, 0) and "not calibrating" in guide.note
+    bench.cal, bench.f_set = 1.0, 60.0                                       # the motor is held back, by a limit say
+    bench.strokes(guide)
+    assert guide.collected(1) == (0, 0) and any("not giving this force" in note for note in bench.notes)
+    guide.telemetry(bench.t + 0.05, bench.telemetry(100.0))
+    assert "no readings" in guide.note
+    bench.f_set = 100.0
+    bench.strokes(guide)
+    assert guide.collected(1)[1] == 1 and not guide.enough()                 # one stroke is not enough
+    assert guide.go(0.0) == "pull" and guide.index == 0                      # Enter too early: the same weight again
+
+
+def test_calibration_refuses_what_cannot_be_right():
+    def strokes(c, d):
+        def one(f, way):
+            return C.Stroke(way, 0.0, t=[0.0, 1.0], speed=[0.2 * way] * 2, motor=[f, f], scale=[c * f + way * d] * 2)
+        return [(f, [one(f, 1), one(f, -1)]) for f in (50.0, 200.0)]
+
+    fine = C.fit(strokes(1.1, 12.0), 0.8, 14.0)
+    assert fine.kt == pytest.approx(0.88) and fine.drag_n == pytest.approx(12.0) and fine.spread < 1e-9 and fine.usable
+    assert "(def kt 0.8800)" in fine.report() and "(def drag-n 12.0)" in fine.report() and "cal keep" in fine.report()
+    for c, d in ((2.2, 12.0), (0.45, 12.0), (1.0, -3.0), (1.0, 80.0)):       # pounds for kilograms, no load on it, backwards, stuck
+        wrong = C.fit(strokes(c, d), 0.8, 14.0)
+        assert not wrong.usable and "cannot be right" in wrong.report() and "(def" not in wrong.report()
+
+
+def test_calibration_weights():
+    assert R.calibration_levels("") == pytest.approx([5 * R.G0, 10 * R.G0, 20 * R.G0])
+    assert R.calibration_levels(" 44 lb 10kg") == pytest.approx([10 * R.G0, 44 * R.LBF])
+    assert R.calibration_levels("50, 100,200N") == [50.0, 100.0, 200.0]
+    for bad in ("10kg", "10kg 12kg", "1kg 20kg", "10kg 200kg", "x", "10stone 20stone", "nan nan", "-5kg 10kg"):
+        with pytest.raises(ValueError):
+            R.calibration_levels(bad)
+
+
+def test_relay_calibrates(monkeypatch, capsys):
+    """The whole conversation, with the strokes themselves put in directly."""
+    import asyncio
+
+    _pretend_bleak(monkeypatch, [_Device("Progressor_1", "11:22", [R.SCALE_SERVICE]), _Device("VESC", "AA:BB", [R.VESC_SERVICE])])
+    monkeypatch.setattr(R, "ZERO_TIME", 0.1)
+    monkeypatch.setattr(C, "NEEDED", 0.0)
+    monkeypatch.setattr(C, "MIN_RUNS", 0)
+    guides = []
+
+    class Guide(C.CalibrationGuide):
+        def __init__(self, levels):
+            super().__init__(levels)
+            guides.append(self)
+            for f, kept in zip(self.levels, self.strokes):
+                for way in (1, -1):
+                    kept.append(C.Stroke(way, 0.0, t=[0.0, 1.0], speed=[0.2 * way] * 2, motor=[f, f], scale=[0.9 * f + way * 20.0] * 2))
+            self._constants = (0.795, 14.0)
+
+    monkeypatch.setattr(R, "CalibrationGuide", Guide)
+    constants = {"kt": 0.795, "drag": 14.0}
+
+    def report(vesc, cord=0.0, floats=13):
+        values = (0.0, 0.0, cord, 0.0, 48.0, 30.0, 40.0, 0.0, 0.0, 0.0, constants["kt"], constants["drag"], 0.0)[:floats]
+        vesc.callbacks[R.VESC_TX](None, bytearray(R.to_script(struct.pack(f">{floats}f", *values))))
+
+    async def typed():
+        vesc = _Client.made["VESC"]
+        report(vesc, floats=9)
+        yield "cal"                                            # the script on the controller is an old one
+        report(vesc)
+        yield "cal keep"                                       # nothing to keep yet
+        yield "cal"
+        yield "f 20kg"                                         # not now
+        yield ""                                               # parked and slack: zero
+        report(vesc, cord=0.3)
+        yield ""                                               # the cord is out: nothing may happen
+        report(vesc)
+        yield ""                                               # first weight
+        yield ""                                               # second
+        yield ""                                               # third
+        yield ""                                               # finished
+        yield "cal keep"                                       # this controller does not answer
+        constants.update(kt=0.7155, drag=20.0)
+        report(vesc)
+        yield "cal keep"
+        yield "cal 10kg 20kg"
+        yield ""
+        yield ""
+        yield "stop"
+        yield "f 20kg"                                         # and the usual commands work again
+        await asyncio.sleep(0.05)
+        yield "q"
+
+    monkeypatch.setattr(R, "stdin_lines", typed)
+    asyncio.run(R.run(_args()))
+    out = capsys.readouterr().out
+    sent = [payload(d) for _, d in _Client.made["VESC"].written if payload(d)[0] != 4]
+    force = lambda kg: b"\x01" + struct.pack(">f", kg * R.G0)                 # noqa: E731
+    off, on, home, cal = b"\x02\x00", b"\x02\x01", b"\x03", b"\x07\x01"
+    keep = b"\x08" + struct.pack(">ff", guides[0].result.kt, guides[0].result.drag_n)
+    assert sent == [off, home, force(5), on, cal, force(10), on, cal, force(20), on, cal, off, force(0), keep, keep,
+                    off, home, force(10), on, cal, off, force(0), force(20), off]
+    assert guides[0].result.kt == pytest.approx(0.795 * 0.9) and guides[0].result.drag_n == pytest.approx(20.0)
+    for said in ("load the present firmware/lisp/cable.lisp", "no calibration to keep", "press Enter to go on, or type stop", "all the way in first",
+                 "(def kt 0.7155)", "did not take them", "In use until", "Calibration stopped"):
+        assert said in out, said

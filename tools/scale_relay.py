@@ -22,6 +22,8 @@ Commands, typed while it runs (then Enter):
     zone 15     travel in mm over which the force fades in from the parked position
     scale on    use the scale          scale off   ignore it
     tare        zero the scale (cord slack for the next second)
+    cal         measure the motor's kt and drag-n against the scale, step by step
+                (cal 5kg 10kg 20kg chooses the weights)
     q           disarm and quit
 
 STATUS: the packet formats below are tested against the script and against the scale's
@@ -38,10 +40,13 @@ from __future__ import annotations
 import argparse
 import asyncio
 import math
+import re
 import struct
 import sys
 import threading
 import time
+
+from scale_calibration import CalibrationGuide
 
 G0 = 9.80665
 LBF = 4.4482216
@@ -51,7 +56,8 @@ VESC_SERVICE = "6e400001-b5a3-f393-e0a9-e50e24dcca9e"
 VESC_RX = "6e400002-b5a3-f393-e0a9-e50e24dcca9e"          # written by us
 VESC_TX = "6e400003-b5a3-f393-e0a9-e50e24dcca9e"          # notifies us
 COMM_CUSTOM_APP_DATA = 36
-TELEMETRY = ("f_set", "f_est", "cord_out", "speed", "v_in", "t_fet", "t_motor", "f_scale", "trim")
+TELEMETRY = ("f_set", "f_est", "cord_out", "speed", "v_in", "t_fet", "t_motor", "f_scale", "trim",
+             "f_motor", "kt", "drag_n", "cal")
 
 # ---- the scale: Tindeq Progressor service
 SCALE_SERVICE = "7e4e1701-1ea6-40c9-9dcc-13d34ffead57"
@@ -108,6 +114,14 @@ def cmd_soft_zone(metres: float) -> bytes:
 
 def cmd_feedback(on: bool) -> bytes:
     return to_script(b"\x06" + (b"\x01" if on else b"\x00"))
+
+
+def cmd_calibrating(on: bool) -> bytes:
+    return to_script(b"\x07" + (b"\x01" if on else b"\x00"))
+
+
+def cmd_constants(kt: float, drag_n: float) -> bytes:
+    return to_script(b"\x08" + struct.pack(">ff", kt, drag_n))
 
 
 class PacketReader:
@@ -244,12 +258,15 @@ async def run(args) -> None:
     pending: list[bytes] = []
     scale = vesc = task = typing = None
     asked_to_quit = False
+    guide: CalibrationGuide | None = None                    # while calibrating, and afterwards for its result
 
     def from_vesc(_, data: bytearray):
         for payload in reader.feed(bytes(data)):
             tel = parse_telemetry(payload)
             if tel:
                 state["telemetry"] = tel
+                if guide is not None:
+                    guide.telemetry(time.monotonic(), tel)
 
     def from_scale(_, data: bytearray):
         readings = parse_scale(bytes(data))
@@ -263,8 +280,10 @@ async def run(args) -> None:
         state["kg"], state["when"] = readings[-1][0] - state["offset"], time.monotonic()
         state["count"] += len(readings)
         state["unsent"] = True
+        if guide is not None:
+            guide.scale([(kg - state["offset"]) * G0 for kg, _ in readings])
 
-    async def zero():
+    async def zero() -> bool:
         """Zero the scale here, from a second of its readings.
 
         The scale has a zeroing command of its own, but hangman refuses it while it is measuring,
@@ -279,6 +298,58 @@ async def run(args) -> None:
             print(f"  zero is at {state['offset']:+.2f} kg ({len(samples)} readings)", flush=True)
         else:
             print("  ? the scale sent nothing to zero it with", flush=True)
+        return bool(samples)
+
+    async def calibrate(line: str) -> bool:
+        """Act on a line that belongs to the calibration.  False if it does not."""
+        nonlocal guide
+        words = line.lower().split()
+        if words[:1] == ["cal"] and words[1:] != ["keep"]:
+            if guide is not None and guide.active:
+                raise ValueError("already calibrating (stop ends it)")
+            if scale is None or vesc is None:
+                raise ValueError("calibrating needs both the scale and the controller")
+            if "cal" not in (state["telemetry"] or {}):
+                raise ValueError("the controller does not report what calibrating needs: load the present firmware/lisp/cable.lisp")
+            guide = CalibrationGuide(calibration_levels(line[3:]))
+            print(guide.prompt(), flush=True)
+            return True
+        if words == ["cal", "keep"]:
+            if guide is None or guide.result is None or not guide.result.usable:
+                raise ValueError("there is no calibration to keep")
+            kt, drag = guide.result.kt, guide.result.drag_n
+            pending.append(cmd_constants(kt, drag))
+            await asyncio.sleep(0.5)                         # time for the script to report them back
+            tel = state["telemetry"]
+            if abs(tel["kt"] - kt) < 1e-4 and abs(tel["drag_n"] - drag) < 1e-2:
+                print("In use until the controller is switched off.  Put the two lines in cable.lisp to keep them for good.", flush=True)
+            else:
+                print("  ? the controller did not take them: disarm, then type cal keep again", flush=True)
+            return True
+        if guide is None or not guide.active:
+            return False
+        if words in ([], ["go"]):
+            step = guide.go((state["telemetry"] or {}).get("cord_out", math.nan))
+            if step == "zero":
+                pending.extend([cmd_arm(False), cmd_home()])
+                if await zero():
+                    guide.zeroed()
+                else:
+                    guide.stop()
+                    print("Calibration stopped.", flush=True)
+                    return True
+            elif step == "pull":
+                pending.extend([cmd_force(guide.level), cmd_arm(True), cmd_calibrating(True)])
+            elif step == "finish":
+                pending.extend([cmd_arm(False), cmd_force(0.0)])
+            print(guide.prompt(), flush=True)
+            return True
+        if words in (["stop"], ["disarm"]):
+            guide.stop()
+            pending.extend([cmd_arm(False), cmd_force(0.0)])
+            print("Calibration stopped and the force released.  Nothing was changed; set the weight again before arming.", flush=True)
+            return True
+        raise ValueError("calibrating: press Enter to go on, or type stop (or q)")
 
     async def pump():
         shown = 0.0
@@ -291,7 +362,7 @@ async def run(args) -> None:
                 await vesc.write_gatt_char(VESC_RX, pending.pop(0), response=False)
             if now - shown >= 0.5:
                 shown = now
-                print(status(state, now, scale is not None), flush=True)
+                print(guide.status() if guide is not None and guide.active else status(state, now, scale is not None), flush=True)
             await asyncio.sleep(0.005)
 
     async def typed_commands() -> bool:
@@ -300,6 +371,8 @@ async def run(args) -> None:
             if line in ("q", "quit", "exit"):
                 return True
             try:
+                if await calibrate(line):
+                    continue
                 packets, wants_zero = command(line)
             except ValueError as err:
                 print(f"  ? {err}", flush=True)
@@ -323,7 +396,7 @@ async def run(args) -> None:
             await scale.write_gatt_char(SCALE_CONTROL, SCALE_START, response=True)
             if not args.no_tare:
                 await zero()
-        print("Running.  Type a command (f 20kg, arm, disarm, home, zone 15, scale on/off, tare, q).", flush=True)
+        print("Running.  Type a command (f 20kg, arm, disarm, home, zone 15, scale on/off, tare, cal, q).", flush=True)
         task = asyncio.create_task(pump())
         typing = asyncio.create_task(typed_commands())
         await asyncio.wait({task, typing}, return_when=asyncio.FIRST_COMPLETED)
@@ -376,6 +449,17 @@ def command(line: str) -> tuple[list[bytes], bool]:
     if verb == "tare":
         return [], True
     raise ValueError(f"not a command: {line!r}")
+
+
+def calibration_levels(text: str) -> list[float]:
+    """Newtons, lightest first, from '5kg 10kg 20kg' (that is also the choice if nothing is typed)."""
+    # a number, then the unit that follows it with or without a space
+    levels = sorted(parse_force(part) for part in re.findall(r"[^\s,a-zA-Z]+\s*[a-zA-Z]*", text or "5kg 10kg 20kg"))
+    if not 2 <= len(levels) <= 6 or not all(30.0 <= f <= 1112.0 for f in levels):
+        raise ValueError("calibrating takes two to six weights, each between 30 and 1112 N (3.1 and 113 kg), such as: cal 5kg 10kg 20kg")
+    if levels[-1] < 1.9 * levels[0]:
+        raise ValueError("the heaviest weight must be about twice the lightest or more")
+    return levels
 
 
 def status(state: dict, now: float, with_scale: bool = True) -> str:

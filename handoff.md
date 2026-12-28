@@ -195,6 +195,13 @@ Tindeq Progressor clone, nRF52, peripheral only).
   remain, because the hand crosses Hall steps faster than a 1 Hz correction follows. Phase margin
   is 90 degrees less `trim-ki` x delay; zero at 314 ms. A proportional term was left out on
   purpose: with Bluetooth's delay it would amplify what it sees at tremor frequencies.
+- **Calibration** (added 2026-12-28): "cal" in the relay, `tools/scale_calibration.py`. The owner
+  wants it in addition to the correction in use, not instead of it. Packet 7 puts the script in
+  calibration mode (`cal-on`: no drag correction, no trim; any arm or disarm ends it), packet 8
+  sets `kt` and `drag-n` until power-off, only while disarmed. Telemetry grew to 13 floats. It fits
+  scale = c x motor force + drag x direction over strokes at 0.12 to 0.45 m/s, above the
+  controller's Hall interpolation threshold; slower readings would be low by up to 13 %. The tests
+  replace the script's `kt` and `drag-n` with the model's, so the owner can change them freely.
 - **Not done:** the relay has not met hardware; a VESC Express script that does the relay's job
   on the machine (its development firmware has a Bluetooth client API for LispBM,
   `main/ble/README.md` in `vedderb/vesc_express`, added October 2026, after the 7.00 release); a
