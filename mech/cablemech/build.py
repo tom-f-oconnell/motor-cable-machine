@@ -231,8 +231,8 @@ def encoder_report(p: Params, part_lines: list[str]) -> list[str]:
               "`steel/side_plate_encoder.dxf` is a side plate with the three extra holes, to have cut in place of one `side_plate`.",
               "", "### Extra holes in one side plate", ""]
     lines += [f"- {s}" for s in N.plate_features(p)]
-    lines += ["", "### Things to buy for the encoder drive", "", "| Item | Qty | For |", "|---|---|---|"]
-    lines += [f"| {item} | {qty} | {what} |" for item, qty, what in bom.hardware_encoder(p)]
+    lines += ["", "### Things to buy for the encoder drive", "", "| Item | Qty | For | Where |", "|---|---|---|---|"]
+    lines += [f"| {item} | {qty} | {what} | {N.where_to_buy(item)} |" for item, qty, what in bom.hardware_encoder(p)]
     return lines
 
 

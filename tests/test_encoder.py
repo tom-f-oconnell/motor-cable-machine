@@ -2,6 +2,8 @@
 the sensor's shaft, the printed parts, the extra holes in the side plate, and the error figures.
 Tests that need the CAD tools are skipped until `make mech` has installed them."""
 import math
+import os
+import re
 
 import pytest
 
@@ -13,6 +15,8 @@ from cablemech import bom, drawings, verify  # noqa: E402
 from cablemech import encoder as N  # noqa: E402
 from cablemech import layout as LY  # noqa: E402
 from cablemech.params import Params  # noqa: E402
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 @pytest.fixture(scope="module")
@@ -234,6 +238,13 @@ def test_parts_list(p, P):
     assert items[f"M5 x {P.hub_screw:g} button head screw (ISO 7380)"] == 6
     assert any(f"M5 x {P.shaft_screw:g} hexagon head screw" in item and "stainless" in item for item in items)
     assert items["Ball bearing 625ZZ (5 x 16 x 5 mm)"] == 2
+    assert all("](https://" in N.where_to_buy(item) for item in items)         # each has a shop, and each shop an item
+    assert len({N.where_to_buy(item) for item in items}) == len(N.SHOPS) == len(items)
+    readme = open(os.path.join(ROOT, "mech", "README.md")).read()
+    for _, shop in N.SHOPS:
+        assert re.search(r"\((https://[^)]+)\)", shop).group(1) in readme
+    other = Params.load(None, ["encoder.hub_teeth=92", "encoder.belt_teeth=125"])
+    assert [N.where_to_buy(item) for item, _, _ in N.hardware(other) if item.startswith("Closed")] == [""]      # no link to the wrong belt
     facts = " ".join(N.facts(p))
     assert "encoder ratio to 4" in facts and "5.75 times" in facts
 

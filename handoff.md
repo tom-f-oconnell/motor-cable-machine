@@ -219,6 +219,10 @@ Tindeq Progressor clone, nRF52, peripheral only).
   port's three 10 nF capacitors removed and three 2.2 k resistors bridged before an AS5047 reads;
   none was found for the 75100. The MT6835 is supported by the firmware only on the hardware SPI
   pins, which the Flipsky may not bring out; the cmdrive board has an ENCODER port.
+- **Buying it** (2026-12-28): links are in `mech/README.md` and `encoder.SHOPS` (the report prints
+  them; a test keeps the two in step). The ams board is discontinued; the housing's hole spacing is
+  a parameter for that reason. The Makerbase 75100 V2 has its Hall inputs on the pins the firmware
+  reads an AS5047 through; its input filters are unknown.
 - The full build now takes about eight minutes.
 
 ## Adapting to a different motor or force

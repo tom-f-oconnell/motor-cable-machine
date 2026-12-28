@@ -522,6 +522,29 @@ def hardware(p: Params) -> list[tuple[str, int, str]]:
     ]
 
 
+FMW = "https://www.fmwfasteners.com"
+# Where the parts for the default parameters were found, by the start of the item's name in hardware().
+# Read from the sellers' pages on 28 December 2026, some of them stored copies a few weeks old.
+SHOPS = (
+    ("ams AS5047P adapter board", "[Digi-Key](https://www.digikey.com/en/products/detail/ams-osram-usa-inc/AS5047P-ADAPTERBOARD/5452344), $19.40; being discontinued"),
+    ("Closed timing belt, 2 mm pitch (GT2 / 2GT), 6 mm wide, 140 teeth",
+     "[goBILDA](https://www.gobilda.com/2mm-pitch-gt2-timing-belt-6mm-width-280mm-pitch-length-140-tooth/), $4.89"),
+    ("Ball bearing 625ZZ", "[VXB](https://vxb.com/products/625zz-ball-bearing), $9.99; check how many that buys"),
+    ("M5 x 35 hexagon head screw", f"[FMW]({FMW}/products/m5-0-80-x-35-hex-cap-screw-din-933-a2-18-8-stainless-steel), $0.64"),
+    ("M5 x 16 button head screw", f"[FMW]({FMW}/products/m5-0-80-x-16-button-socket-cap-screw-iso-7380-18-8-a2-stainless-steel-metric), $0.33 each"),
+    ("M6 x 16 socket head cap screw",
+     f"[FMW]({FMW}/collections/m6-1-00-socket-cap-screws-din-912-18-8-stainless-steel-a2/products/m6-1-00-x-16-socket-cap-screw-din-912-18-8-a2-stainless-steel), "
+     "$0.49 each; any M6 washer"),
+    ("M2.5 x 8 self-tapping screw", "[Harfington](https://www.harfington.com/products/p-1110432), $9.20 for 100"),
+    ("Six-core screened cable", "[McMaster-Carr](https://www.mcmaster.com/products/shielded-multiconductor-cable/), 26 AWG with 6 wires, from 1 ft; price not shown"),
+)
+
+
+def where_to_buy(item: str) -> str:
+    """A shop and price for an item of hardware(), or "" if other parameters made it a size that was not looked up."""
+    return next((shop for start, shop in SHOPS if item.startswith(start)), "")
+
+
 def facts(p: Params) -> list[str]:
     P, m, n, k = plan(p), p.motor, p.encoder, p.cradle
     e = angle_error(p)

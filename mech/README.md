@@ -520,16 +520,30 @@ print again.
 
 To buy (the report lists them with the lengths that follow from your parameters):
 
-| Item | Qty | Notes |
-|---|---|---|
-| ams AS5047P adapter board, AS5047P-TS_EK_AB | 1 | comes with its 6 × 2.5 mm magnet; about $17 |
-| Closed belt, 2 mm pitch (sold as GT2 or 2GT), 6 mm wide, 140 teeth (280 mm) | 1 | |
-| Ball bearing 625ZZ, 5 × 16 × 5 mm | 2 | |
-| M5 × 35 hexagon head screw, threaded all the way, stainless (A2) | 1 | the shaft; stainless because the magnet sits on its head |
-| M5 × 16 button head screw | 6 | large pulley to hub |
-| M6 × 16 socket head screw with washer | 2 | housing to side plate |
-| M2.5 × 8 self-tapping screw | 4 | board to housing |
-| Six-core screened cable | 1 | sensor to controller |
+| Item | Qty | Where | Price | Notes |
+|---|---|---|---|---|
+| ams AS5047P adapter board, AS5047P-TS_EK_AB | 1 | [Digi-Key](https://www.digikey.com/en/products/detail/ams-osram-usa-inc/AS5047P-ADAPTERBOARD/5452344) | $19.40 | comes with its 6 × 2.5 mm magnet. **Being discontinued**: see below |
+| Closed belt, 2 mm pitch (sold as GT2 or 2GT), 6 mm wide, 140 teeth (280 mm) | 1 | [goBILDA](https://www.gobilda.com/2mm-pitch-gt2-timing-belt-6mm-width-280mm-pitch-length-140-tooth/) | $4.89 | |
+| Ball bearing 625ZZ, 5 × 16 × 5 mm | 2 | [VXB](https://vxb.com/products/625zz-ball-bearing) | $9.99 | the page does not say plainly how many that buys; check before ordering |
+| M5 × 35 hexagon head screw, threaded all the way, stainless (A2) | 1 | [FMW Fasteners](https://www.fmwfasteners.com/products/m5-0-80-x-35-hex-cap-screw-din-933-a2-18-8-stainless-steel) | $0.64 | the shaft; stainless because the magnet sits on its head |
+| M5 × 16 button head screw | 6 | [FMW Fasteners](https://www.fmwfasteners.com/products/m5-0-80-x-16-button-socket-cap-screw-iso-7380-18-8-a2-stainless-steel-metric) | $0.33 each | large pulley to hub |
+| M6 × 16 socket head screw with washer | 2 | [FMW Fasteners](https://www.fmwfasteners.com/collections/m6-1-00-socket-cap-screws-din-912-18-8-stainless-steel-a2/products/m6-1-00-x-16-socket-cap-screw-din-912-18-8-a2-stainless-steel) | $0.49 each | housing to side plate; any M6 washer |
+| M2.5 × 8 self-tapping screw | 4 | [Harfington](https://www.harfington.com/products/p-1110432) | $9.20 for 100 | board to housing |
+| Six-core screened cable, 26 AWG | 1 | [McMaster-Carr](https://www.mcmaster.com/products/shielded-multiconductor-cable/) | not shown | sensor to controller; choose 26 AWG with 6 wires, sold from 1 ft |
+
+That is about $47 before shipping, the cable and the filament. Prices were read on 28 December 2026.
+Some pages were stored copies, Digi-Key's from 19 October, so look again before you order. FMW may
+have a minimum order (a customer review mentions $25).
+
+**Buy the sensor board first.** It is going out of sale: Farnell lists it as no longer made, Newark
+as no longer available, Mouser as obsolete, and Digi-Key marks it discontinued and was selling the
+last 295 it had in October. Boards sold under the same part number are on
+[eBay](https://www.ebay.com/itm/316848331530) ($15 and $13 shipping from China in December), and
+Makerbase sells [one based on it](https://www.aliexpress.com/item/1005003457796609.html) (price and
+stock not checked). For either, check that a magnet magnetised across its diameter, 6 × 2.5 mm,
+comes with it, and measure the four holes: the housing expects them 11 mm apart along the board and
+17 mm across (`encoder.board_holes_along`, `board_holes_across`). Change those two and print the
+housing again if yours differ.
 
 ### Three more holes in one side plate
 
@@ -604,6 +618,13 @@ and the 75300 say to take off the three 10 nF capacitors on H1 to H3 and to repl
 for the picture before you open the case. Their guides also name the pins the other way round (H1 as chip select, H3 as
 clock). If the sensor is not found, swap those two wires. The `cmdrive` board has its own ENCODER
 connector and needs no change.
+
+**The Makerbase MKSESC 75100 V2 should read it too, but may need the same change.** The VESC
+firmware has a [configuration for it](https://github.com/vedderb/bldc/blob/master/hwconf/makerbase/75_100_V2/hw_mksesc_75_100_v2_core.h)
+that puts the three Hall inputs on the pins this sensor is read through, so the wiring table above
+holds, and [a shop's page](https://kamami.pl/en/speed-controllers-esc-/1200151-makerbase-vesc-75100-v2-vesc-84v-100a-speed-controller-5902186325005.html)
+lists the AS5047 among its sensors. What I could not find is a circuit diagram, or anything that
+says which filters are on those inputs. Ask Makerbase that before you choose it for the encoder.
 
 In VESC Tool, with the cord off the drum and the drum free to turn:
 
